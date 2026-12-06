@@ -1,0 +1,19 @@
+{
+  "name": "manosube",
+  "description": "Restore and present a MANOSUBE Project State through the existing manosube boot. Read-only.",
+  "version": "0.1.0",
+  "author": {
+    "name": "SHUKOU",
+    "url": "https://github.com/manosube"
+  },
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/manosube/manosube-agent-civilization-os",
+  "repository": "https://github.com/manosube/manosube-agent-civilization-os",
+  "keywords": [
+    "agent",
+    "authority",
+    "canonical-state",
+    "evidence",
+    "state-machine"
+  ]
+}
