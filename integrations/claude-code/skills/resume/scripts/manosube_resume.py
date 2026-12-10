@@ -48,7 +48,7 @@ import sys
 from typing import Any
 
 ADAPTER_NAME = "manosube-resume"
-ADAPTER_VERSION = "0.1.0"
+ADAPTER_VERSION = "0.2.0"
 UNOBSERVED = "UNOBSERVED"
 
 #: The seven observation points #125 names, as a (output key, boot key) pair each. The
@@ -68,6 +68,21 @@ UNRESOLVED_FIELDS: tuple[str, ...] = (
     "open_differences",
     "unresolved_contradictions",
     "active_changes",
+)
+#: The Objective's own fields, copied out of ``boot``'s ``objective_revision`` verbatim.
+#: An identifier alone does not say what the project is for, so the Objective's statement
+#: and its evidence-judgeable target predicates are carried too -- never paraphrased,
+#: never summarized, and never reordered into a judgement of progress.
+OBJECTIVE_FIELDS: tuple[str, ...] = (
+    "objective_id",
+    "objective_revision_id",
+    "revision",
+    "status",
+    "statement",
+    "target_predicates",
+    "completion_policy",
+    "boundary_ref",
+    "constitutional_constraints",
 )
 
 
@@ -176,10 +191,20 @@ def _project(document: dict[str, Any]) -> dict[str, Any]:
     if type(authority_rule) is dict:
         action_kinds = authority_rule.get("action_kinds", UNOBSERVED)
 
+    # The Objective itself, not only its identifier: a resumed session has to be able to
+    # say what the project is for, and `boot` already returns the whole revision.
+    objective_revision = document.get("objective_revision")
+    objective: dict[str, Any]
+    if type(objective_revision) is dict:
+        objective = {field: objective_revision.get(field, UNOBSERVED) for field in OBJECTIVE_FIELDS}
+    else:
+        objective = dict.fromkeys(OBJECTIVE_FIELDS, UNOBSERVED)
+
     return {
         "adapter": ADAPTER_NAME,
         "adapter_version": ADAPTER_VERSION,
         "invoked_subcommand": "boot",
+        "objective": objective,
         "observation_points": observation_points,
         "authority_rule_action_kinds": action_kinds,
         "human_authority_ref": document.get("human_authority_ref", UNOBSERVED),

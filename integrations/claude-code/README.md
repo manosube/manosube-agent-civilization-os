@@ -28,12 +28,26 @@ discovered or defaulted.
 
 ## What it reports
 
-Six observation points copied from the Boot result — project id, Project Binding id,
+The Objective the state is bound to, copied from the Boot result: its statement, its
+evidence-judgeable target predicates, its id, revision, status, completion policy, boundary
+reference and constitutional constraints. An identifier alone does not say what a project is
+for, so a resumed session reports the Objective before the identifiers, and quotes it rather
+than paraphrasing it.
+
+Then six observation points copied from the Boot result — project id, Project Binding id,
 Objective Revision id, Authority Rule id, Canonical State revision and semantic fingerprint
 — together with the `open_differences`, `unresolved_contradictions` and `active_changes`
 bookkeeping lists. Those lists hold references, so a difference's content is reported as
 `UNOBSERVED` through this route. A field the Boot result did not carry is reported as
 `UNOBSERVED` rather than filled in.
+
+## Passing the five values safely
+
+The skill is run through a shell, so its prescribed command wraps every operator value in
+single quotes. Inside double quotes a shell still expands `$VAR`, `$(...)` and a backtick,
+which would hand the adapter a Store the operator never named. The suite proves the
+prescribed shape delivers spaces, both quote characters, command substitutions, backticks
+and newlines unchanged, and runs the refused double-quoted shape as a negative control.
 
 ## Boundaries
 

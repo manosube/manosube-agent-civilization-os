@@ -20,6 +20,14 @@ What these tests establish, and what they deliberately do not:
 * The adapter refuses an executable it has not vetted, and reaches ``boot`` only: the
   subcommand is a literal in the script, and arguments cross the process boundary through
   an argv list rather than a shell string.
+* The boundary *before* the adapter is covered too (Structural Review Round 1, F1): the
+  command ``SKILL.md`` prescribes is run through a real shell with values a shell would
+  otherwise rewrite, and every one of them arrives at the adapter byte for byte. The
+  refused double-quoted shape is run as a negative control, so the fix is shown to close a
+  real rewrite rather than a stylistic preference.
+* The Objective itself is presented, not only its identifier (Structural Review Round 1,
+  F2): the Objective's ``statement`` and its target predicates are copied out of the Boot
+  result and checked field by field against a direct CLI call.
 * ``boot`` leaves Canonical State's ``state_revision`` and ``semantic_fingerprint``
   unchanged while the Store's own coordination ledger grows, which is the distinction
   ``05_CLI/CLI_CONTRACT.md`` draws and the one #125's state-preservation condition needs.
@@ -33,6 +41,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -46,6 +55,9 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 SCHEMA_ROOT = REPOSITORY_ROOT / "01_SCHEMA"
 PUBLIC_GENESIS_MANIFEST = (
     REPOSITORY_ROOT / "examples" / "01_minimal_kernel_cycle" / "genesis.json"
+)
+SKILL_DOCUMENT = (
+    REPOSITORY_ROOT / "integrations" / "claude-code" / "skills" / "resume" / "SKILL.md"
 )
 ADAPTER = (
     REPOSITORY_ROOT
@@ -382,17 +394,7 @@ def test_adapter_reaches_boot_only_and_crosses_the_boundary_without_a_shell(
 ) -> None:
     """A recording stub proves the subcommand and the exact argv the adapter passes."""
     recorded = tmp_path / "argv.json"
-    stub = tmp_path / "recording-manosube"
-    stub.write_text(
-        "#!/usr/bin/env python3\n"
-        "import json, sys\n"
-        f"json.dump(sys.argv[1:], open({str(recorded)!r}, 'w'))\n"
-        "json.dump({'project_id': 'PRJ-STUB', 'project_binding_id': 'PROJBIND-STUB',\n"
-        "           'objective_revision_id': 'OBJ-STUB', 'authority_rule_id': 'AUTH-STUB',\n"
-        "           'current_state': {'state_revision': 7, 'semantic_state': {}}}, sys.stdout)\n",
-        encoding="utf-8",
-    )
-    stub.chmod(0o755)
+    stub = _recording_stub(tmp_path, recorded)
     # A directory name and a project id that a shell would rewrite if either ever reached
     # one. They must arrive at the child byte-for-byte instead.
     hostile_store = tmp_path / "store; touch pwned"
@@ -466,3 +468,223 @@ def test_resuming_leaves_canonical_state_unchanged_while_the_ledger_grows(
     # The Store did not stand still: the orthogonal coordination ledger grew, which the CLI
     # contract permits precisely because a coordination commit cannot advance Project State.
     assert after["coordination_ledger_lines"] > before["coordination_ledger_lines"]
+
+
+# --------------------------------------------------------------------------------------
+# Structural Review Round 1 (PR #127): F1 -- the Skill -> shell -> adapter entry point
+# --------------------------------------------------------------------------------------
+
+#: Values a shell would rewrite if any of them reached one unquoted or double-quoted: a
+#: command substitution, a backtick, a variable reference, both quote characters, a
+#: newline, and the three control operators. Each must arrive at the adapter byte for byte.
+HOSTILE_VALUES: dict[str, str] = {
+    "store_root": "/opt/store $(touch pwned) `touch pwned` ${HOME} & | ; name",
+    "schema_root": "/opt/schema with spaces and 'single' and \"double\" quotes",
+    "project_id": "PRJ-$(id)-`id`-${PATH}",
+    "project_binding_id": "PROJBIND-with\nnewline-and-'quote'",
+}
+
+
+def _recording_stub(tmp_path: Path, recorded: Path) -> Path:
+    """An executable stand-in for ``manosube`` that records its argv and answers Boot."""
+    stub = tmp_path / "recording-manosube"
+    stub.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, sys\n"
+        f"json.dump(sys.argv[1:], open({str(recorded)!r}, 'w'))\n"
+        "json.dump({'project_id': 'PRJ-STUB', 'project_binding_id': 'PROJBIND-STUB',\n"
+        "           'objective_revision_id': 'OBJ-STUB', 'authority_rule_id': 'AUTH-STUB',\n"
+        "           'current_state': {'state_revision': 7, 'semantic_state': {}}}, sys.stdout)\n",
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+    return stub
+
+
+def _skill_prescribed_command(manosube_bin: Path, values: dict[str, str]) -> str:
+    """Build the command exactly as ``SKILL.md`` prescribes it: one single-quoted argument
+    per operator value, assembled with POSIX quoting rather than string pasting."""
+    return " ".join(
+        [
+            shlex.quote(sys.executable),
+            shlex.quote(str(ADAPTER)),
+            "--manosube-bin",
+            shlex.quote(str(manosube_bin)),
+            "--store-root",
+            shlex.quote(values["store_root"]),
+            "--schema-root",
+            shlex.quote(values["schema_root"]),
+            "--project-id",
+            shlex.quote(values["project_id"]),
+            "--project-binding-id",
+            shlex.quote(values["project_binding_id"]),
+        ]
+    )
+
+
+def test_skill_prescribed_shell_invocation_delivers_every_value_verbatim(
+    tmp_path: Path,
+) -> None:
+    """F1: the entry point the Skill actually uses is a shell, so prove the quoting there.
+
+    The adapter's own ``shell=False`` launch protects the adapter-to-CLI boundary. This
+    test covers the boundary before it -- Skill text, to shell, to adapter -- by running
+    the prescribed command through ``sh -c`` with values a shell would otherwise rewrite.
+    """
+    recorded = tmp_path / "argv.json"
+    stub = _recording_stub(tmp_path, recorded)
+    marker = tmp_path / "pwned"
+
+    completed = subprocess.run(  # noqa: S603 -- the Skill's own prescribed command shape
+        ["/bin/sh", "-c", _skill_prescribed_command(stub, HOSTILE_VALUES)],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=tmp_path,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    passed = json.loads(recorded.read_text(encoding="utf-8"))
+    assert passed[0] == "boot"
+    assert passed[passed.index("--store-root") + 1] == HOSTILE_VALUES["store_root"]
+    assert passed[passed.index("--schema-root") + 1] == HOSTILE_VALUES["schema_root"]
+    assert passed[passed.index("--project-id") + 1] == HOSTILE_VALUES["project_id"]
+    assert (
+        passed[passed.index("--project-binding-id") + 1]
+        == HOSTILE_VALUES["project_binding_id"]
+    )
+    # Nothing in any value was executed on the way through.
+    assert not marker.exists()
+    assert not (tmp_path / "store").exists()
+
+
+def test_skill_document_prescribes_single_quoted_arguments(tmp_path: Path) -> None:
+    """F1: the prescribed shape is part of the contract, so the document states it.
+
+    A later edit that reverts the template to double quotes would reopen the expansion
+    this fix closes, and nothing else in the suite would notice.
+    """
+    document = SKILL_DOCUMENT.read_text(encoding="utf-8")
+    for placeholder in (
+        "MANOSUBE_BIN",
+        "STORE_ROOT",
+        "SCHEMA_ROOT",
+        "PROJECT_ID",
+        "PROJECT_BINDING_ID",
+    ):
+        assert f"'<{placeholder}>'" in document, placeholder
+        assert f'"<{placeholder}>"' not in document, placeholder
+    assert "Single quotes, never double quotes." in document
+
+
+def test_double_quoting_the_same_values_would_have_rewritten_them(tmp_path: Path) -> None:
+    """F1, the negative control: the refused shape is genuinely unsafe, not merely untidy.
+
+    Double quotes are what the first revision of ``SKILL.md`` prescribed. Running the same
+    command that way lets the shell expand a command substitution inside an operator value,
+    which is exactly the rewrite the single-quoted shape prevents.
+    """
+    recorded = tmp_path / "argv.json"
+    stub = _recording_stub(tmp_path, recorded)
+    marker = tmp_path / "pwned"
+    double_quoted = (
+        f'{shlex.quote(sys.executable)} {shlex.quote(str(ADAPTER))} '
+        f'--manosube-bin {shlex.quote(str(stub))} '
+        f'--store-root "/opt/store $(touch {marker.name}) name" '
+        f'--schema-root "/opt/schema" --project-id "PRJ-X" '
+        f'--project-binding-id "PROJBIND-X"'
+    )
+
+    completed = subprocess.run(  # noqa: S603 -- the refused shape, run to prove it unsafe
+        ["/bin/sh", "-c", double_quoted],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=tmp_path,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    passed = json.loads(recorded.read_text(encoding="utf-8"))
+    # The shell ran the substitution and handed the adapter a value the operator never gave.
+    assert marker.exists()
+    assert passed[passed.index("--store-root") + 1] != (
+        f"/opt/store $(touch {marker.name}) name"
+    )
+
+
+# --------------------------------------------------------------------------------------
+# Structural Review Round 1 (PR #127): F2 -- the Objective itself, not only its identifier
+# --------------------------------------------------------------------------------------
+
+
+def test_adapter_presents_the_objective_itself_not_only_its_identifier(
+    tmp_path: Path, manosube_bin: Path
+) -> None:
+    store_root, project_id, binding_id = _initialized_store(
+        tmp_path, manosube_bin, PUBLIC_GENESIS_MANIFEST
+    )
+    direct = subprocess.run(  # noqa: S603 -- vetted console script, fixed test argv
+        [
+            str(manosube_bin),
+            "boot",
+            "--store-root",
+            str(store_root),
+            "--schema-root",
+            str(SCHEMA_ROOT),
+            "--project-id",
+            project_id,
+            "--project-binding-id",
+            binding_id,
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    objective_revision = json.loads(direct.stdout)["objective_revision"]
+
+    completed = _run_adapter(
+        manosube_bin=str(manosube_bin),
+        store_root=str(store_root),
+        project_id=project_id,
+        project_binding_id=binding_id,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    objective = json.loads(completed.stdout)["objective"]
+    # What the project is for, not merely which revision it is.
+    assert objective["statement"] == objective_revision["statement"]
+    assert objective["statement"] != "UNOBSERVED"
+    assert objective["target_predicates"] == objective_revision["target_predicates"]
+    assert objective["target_predicates"], "the Objective carries no target predicate"
+    assert objective["objective_id"] == objective_revision["objective_id"]
+    assert objective["revision"] == objective_revision["revision"]
+    assert objective["status"] == objective_revision["status"]
+    assert objective["completion_policy"] == objective_revision["completion_policy"]
+    assert objective["boundary_ref"] == objective_revision["boundary_ref"]
+    assert (
+        objective["constitutional_constraints"]
+        == objective_revision["constitutional_constraints"]
+    )
+    # Every predicate is copied whole, so a reader can judge the Objective on its own terms.
+    predicate = objective["target_predicates"][0]
+    for field in ("subject", "operator", "expected_value", "criticality"):
+        assert field in predicate, field
+
+
+def test_a_boot_document_without_an_objective_revision_reports_it_unobserved(
+    tmp_path: Path,
+) -> None:
+    recorded = tmp_path / "argv.json"
+    stub = _recording_stub(tmp_path, recorded)
+
+    completed = _run_adapter(
+        manosube_bin=str(stub),
+        store_root=str(tmp_path),
+        project_id="PRJ-ANY",
+        project_binding_id="PROJBIND-ANY",
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    objective = json.loads(completed.stdout)["objective"]
+    # The stub's document carries no objective_revision. Nothing is invented for it.
+    assert set(objective.values()) == {"UNOBSERVED"}
