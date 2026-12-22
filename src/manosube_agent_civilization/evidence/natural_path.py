@@ -1,0 +1,209 @@
+"""The natural-path predicate (Issue #128, stage 1): may a set of execution records stand as proof that a
+Runtime's *registered* natural path ran?
+
+```text
+RECORD FETCHED          != NATURAL PATH RAN
+ISSUER ALLOWED          != LAUNCHED BY THE REGISTERED LAUNCHER
+NATURAL PATH RAN        != RESULT MET THE REQUIRED CLAIMS
+NATURAL PATH RAN        != CAUSED BY THE CHANGE
+```
+
+Issue #128 (structural advisor's judgment, Human ratification) decided the predicate; this module states it
+and nothing more. It is **not a deriver**: there is still exactly one, :func:`derive_evidence`, and this
+module names no Evidence Level. It answers one question -- ``NATURAL_PATH_SHOWN`` or
+``NATURAL_PATH_NOT_SHOWN`` with every reason -- so the second stage can let the deriver read it from
+Kernel-produced records only (the bound runtime from an ACTIVE, Human-signed deployment declaration; the
+records from the Kernel's own runtime observation receipts). Until that stage lands, ``DERIVABLE_LEVELS``
+does not change and a policy asking for the natural-path level stays held.
+
+What the predicate requires, every item checked and every failure named (fail-closed):
+
+1. **Acquired by the Kernel, content as addressed.** Both records -- the launch record and the execution
+   record -- were fetched by the Kernel's own observation from a source the binding allows, and the bytes
+   fetched hash to the content address the record is known by. Nothing a caller pasted is read.
+2. **Bound issuers, one runtime.** The execution record's issuer and the launch record's issuer are the
+   ones the binding names for *this* runtime (two distinct parties: a runner cannot launch itself into
+   the natural path), and both records name this runtime.
+3. **The registered launcher launched this run.** The launch record names a launch path the binding
+   registers, and carries the SAME run id as the execution record. An execution record with no launch
+   record of its run id -- a run started by hand and then declared natural -- is not shown.
+4. **Order.** Launched no later than started; started no later than ended.
+5. **Effective code and configuration** stated by the execution record.
+6. **A result.** ``SUCCEEDED`` or ``FAILED`` -- a failed run is still a natural-path run; whether it met
+   the required claims is Difference's question, never asked here.
+7. **Fresh twice.** The run ended, and each record was fetched, within the bounds the caller states,
+   measured from an instant the caller admits (this module reads no clock).
+
+Correspondence to a Change (the effective code contains it) is a separate question with its own function
+(:func:`code_contains_change`); it is not part of the natural-path predicate.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from datetime import datetime, timedelta
+from typing import Any
+
+SHOWN = "NATURAL_PATH_SHOWN"
+NOT_SHOWN = "NATURAL_PATH_NOT_SHOWN"
+RESULTS: frozenset[str] = frozenset({"SUCCEEDED", "FAILED"})
+RECORD_KINDS: tuple[str, ...] = ("launch", "execution")
+
+#: Every reason the predicate can give, so a refusal says what would have to exist.
+REASONS: dict[str, str] = {
+    "BINDING_INCOMPLETE": "the binding does not name the runtime, both issuers, the launch paths and the sources",
+    "ISSUERS_NOT_DISTINCT": "the binding names one party as both launcher and runner",
+    "RECORD_MISSING": "a launch record and an execution record are both required",
+    "NOT_ACQUIRED_BY_THE_KERNEL": "the record was not fetched by the Kernel's own observation",
+    "SOURCE_NOT_ALLOWED": "the record was fetched from a source the binding does not allow",
+    "CONTENT_ADDRESS_MISMATCH": "the bytes fetched do not hash to the record's content address",
+    "ISSUER_NOT_BOUND": "the record's issuer is not the one the binding names for this runtime",
+    "OTHER_RUNTIME": "the record names another runtime",
+    "LAUNCH_PATH_NOT_REGISTERED": "the launch record names a launch path the binding does not register",
+    "RUN_ID_MISMATCH": "the launch record and the execution record carry different run ids",
+    "RUN_ID_MISSING": "a record carries no run id",
+    "TIME_MISSING": "a launch, start or end instant is missing or unreadable",
+    "ORDER_VIOLATED": "launched after started, or started after ended",
+    "EFFECTIVE_CODE_MISSING": "the execution record states no effective code",
+    "EFFECTIVE_CONFIG_MISSING": "the execution record states no effective configuration",
+    "RESULT_MISSING": "the execution record states no result",
+    "RUN_TOO_OLD": "the run ended before the freshness bound",
+    "FETCH_TOO_OLD": "a record was fetched before the freshness bound",
+}
+
+
+def _instant(x: Any) -> datetime | None:
+    if not isinstance(x, str):
+        return None
+    try:
+        t = datetime.fromisoformat(x.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo is not None else None
+
+
+def _text(x: Any) -> bool:
+    return isinstance(x, str) and bool(x.strip())
+
+
+def check_natural_path(
+    *,
+    binding: Mapping[str, Any],
+    records: Mapping[str, Mapping[str, Any]],
+    admitted_instant: str,
+    max_run_age: timedelta,
+    max_fetch_age: timedelta,
+) -> dict[str, Any]:
+    """``{"predicate": SHOWN | NOT_SHOWN, "reasons": [...], "run_id": ..., "result": ...}``.
+
+    *binding*: ``runtime_id``, ``execution_issuer_id``, ``launch_issuer_id``, ``launch_path_ids`` (list),
+    ``allowed_source_ids`` (list).  *records*: ``{"launch": ..., "execution": ...}``, each with
+    ``acquisition`` (``by_kernel``, ``source_id``, ``fetched_at``, ``content_sha256_of_bytes``),
+    ``content_sha256``, ``issuer_id``, ``runtime_id``, ``run_id``; the launch record also ``launch_path_id``
+    and ``launched_at``; the execution record also ``started_at``, ``ended_at``, ``effective_code_ref``,
+    ``effective_config_ref``, ``result``.  *admitted_instant*: the instant freshness is measured from."""
+
+    reasons: list[str] = []
+
+    def no(code: str, record: str | None = None) -> None:
+        tag = f"{code}:{record}" if record else code
+        if tag not in reasons:
+            reasons.append(tag)
+
+    now = _instant(admitted_instant)
+    if now is None:
+        no("TIME_MISSING", "admitted_instant")
+    bind_ok = (
+        _text(binding.get("runtime_id"))
+        and _text(binding.get("execution_issuer_id"))
+        and _text(binding.get("launch_issuer_id"))
+        and isinstance(binding.get("launch_path_ids"), (list, tuple))
+        and bool(binding.get("launch_path_ids"))
+        and isinstance(binding.get("allowed_source_ids"), (list, tuple))
+        and bool(binding.get("allowed_source_ids"))
+    )
+    if not bind_ok:
+        no("BINDING_INCOMPLETE")
+    elif binding["execution_issuer_id"] == binding["launch_issuer_id"]:
+        no("ISSUERS_NOT_DISTINCT")
+    issuer_of = {
+        "launch": binding.get("launch_issuer_id"),
+        "execution": binding.get("execution_issuer_id"),
+    }
+
+    for kind in RECORD_KINDS:
+        r = records.get(kind)
+        if not isinstance(r, Mapping):
+            no("RECORD_MISSING", kind)
+            continue
+        acq = r.get("acquisition")
+        if not isinstance(acq, Mapping) or acq.get("by_kernel") is not True:
+            no("NOT_ACQUIRED_BY_THE_KERNEL", kind)
+        else:
+            if acq.get("source_id") not in (binding.get("allowed_source_ids") or ()):
+                no("SOURCE_NOT_ALLOWED", kind)
+            if not _text(r.get("content_sha256")) or acq.get("content_sha256_of_bytes") != r.get(
+                "content_sha256"
+            ):
+                no("CONTENT_ADDRESS_MISMATCH", kind)
+            fetched = _instant(acq.get("fetched_at"))
+            if fetched is None:
+                no("TIME_MISSING", f"{kind}.fetched_at")
+            elif now is not None and now - fetched > max_fetch_age:
+                no("FETCH_TOO_OLD", kind)
+        if r.get("issuer_id") != issuer_of[kind] or not _text(r.get("issuer_id")):
+            no("ISSUER_NOT_BOUND", kind)
+        if r.get("runtime_id") != binding.get("runtime_id"):
+            no("OTHER_RUNTIME", kind)
+        if not _text(r.get("run_id")):
+            no("RUN_ID_MISSING", kind)
+
+    launch, execution = records.get("launch"), records.get("execution")
+    if isinstance(launch, Mapping) and isinstance(execution, Mapping):
+        if launch.get("launch_path_id") not in (binding.get("launch_path_ids") or ()):
+            no("LAUNCH_PATH_NOT_REGISTERED", "launch")
+        if (
+            _text(launch.get("run_id"))
+            and _text(execution.get("run_id"))
+            and launch["run_id"] != execution["run_id"]
+        ):
+            no("RUN_ID_MISMATCH")
+        launched, started, ended = (
+            _instant(launch.get("launched_at")),
+            _instant(execution.get("started_at")),
+            _instant(execution.get("ended_at")),
+        )
+        for name, t in (("launched_at", launched), ("started_at", started), ("ended_at", ended)):
+            if t is None:
+                no("TIME_MISSING", name)
+        if launched and started and ended and not (launched <= started <= ended):
+            no("ORDER_VIOLATED")
+        if ended is not None and now is not None and now - ended > max_run_age:
+            no("RUN_TOO_OLD")
+        if not _text(execution.get("effective_code_ref")):
+            no("EFFECTIVE_CODE_MISSING")
+        if not _text(execution.get("effective_config_ref")):
+            no("EFFECTIVE_CONFIG_MISSING")
+        if execution.get("result") not in RESULTS:
+            no("RESULT_MISSING")
+
+    return {
+        "predicate": NOT_SHOWN if reasons else SHOWN,
+        "reasons": reasons,
+        "run_id": (execution or {}).get("run_id") if isinstance(execution, Mapping) else None,
+        "result": (execution or {}).get("result") if isinstance(execution, Mapping) else None,
+        "not_decided_here": [
+            "evidence_level",
+            "required_claims",
+            "change_correspondence",
+            "causality",
+        ],
+    }
+
+
+def code_contains_change(execution: Mapping[str, Any], change_code_refs: list[str]) -> bool:
+    """Whether the run's effective code is one of the code identities that contain the Change (supplied by
+    the Change's own record, never by the run).  Separate from the natural-path predicate by design."""
+
+    ref = execution.get("effective_code_ref")
+    return _text(ref) and ref in set(change_code_refs)
