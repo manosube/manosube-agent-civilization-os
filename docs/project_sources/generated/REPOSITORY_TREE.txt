@@ -248,6 +248,7 @@ docs/decisions/ADR-0029-EVIDENCE_RECORDS_AND_DOES_NOT_PROVE_MORE_THAN_IT_SAW.md
 docs/decisions/ADR-0030-A_FAILED_OBSERVATION_IS_STILL_AN_OBSERVATION.md
 docs/decisions/ADR-0031-REFLOW_COMMITS_EVERY_RESULT_AND_CLAIMS_NARROWLY.md
 docs/decisions/ADR-0032-BOUNDED_TECHNICAL_REVIEW_IS_NOT_ACCEPTANCE.md
+docs/decisions/ADR-0033-A_NATURAL_PATH_IS_SHOWN_BY_ITS_LAUNCHER_NOT_BY_ITS_RUNNER.md
 docs/project_sources/00_SOURCE_AUTHORITY_INDEX.md
 docs/project_sources/01_PROJECT_CONSTITUTION.md
 docs/project_sources/02_CANONICAL_ROADMAP.md
@@ -450,6 +451,7 @@ src/manosube_agent_civilization/evidence/engine.py
 src/manosube_agent_civilization/evidence/errors.py
 src/manosube_agent_civilization/evidence/identity.py
 src/manosube_agent_civilization/evidence/levels.py
+src/manosube_agent_civilization/evidence/natural_path.py
 src/manosube_agent_civilization/evidence/sufficiency.py
 src/manosube_agent_civilization/independent_verification/__init__.py
 src/manosube_agent_civilization/independent_verification/errors.py
@@ -869,6 +871,7 @@ tests/unit/difference/test_upstream_integrity.py
 tests/unit/difference/test_upstream_payload.py
 tests/unit/difference/test_validation_totality.py
 tests/unit/evidence/test_guard_injection.py
+tests/unit/evidence/test_natural_path.py
 tests/unit/evidence/test_request_totality.py
 tests/unit/model_runtime/test_model_evidence_attestation_guards.py
 tests/unit/model_runtime/test_model_runtime_identity.py
