@@ -256,3 +256,37 @@ def test_a_record_is_fetched_after_the_event_it_records() -> None:
     r["launch"]["acquisition"]["fetched_at"] = "2027-01-10T01:30:00+00:00"
     r["execution"]["acquisition"]["fetched_at"] = "2027-01-10T01:55:00+00:00"
     assert _check(r)["predicate"] == NP.SHOWN
+
+
+@pytest.mark.parametrize("bad", [[], {}, ["SUCCEEDED"], {"status": "SUCCEEDED"}, 1, None, True])
+def test_a_malformed_result_is_a_reason_not_an_exception(bad: Any) -> None:
+    """Structural review on f525d4c: an unhashable result reached ``in frozenset`` and raised TypeError."""
+    r = _records()
+    r["execution"]["result"] = bad
+    r["execution"]["runtime_id"] = "runtime:example-other"  # another failure, reported together
+    got = _check(r)
+    assert got["predicate"] == NP.NOT_SHOWN
+    assert {"RESULT_MISSING", "OTHER_RUNTIME:execution"} <= set(got["reasons"])
+
+
+def test_malformed_values_anywhere_are_reasons_not_exceptions() -> None:
+    """Every field a record is read by, given an unhashable or wrong-typed value, gives reasons."""
+    for path in (
+        ("launch", "launch_path_id"),
+        ("launch", "run_id"),
+        ("execution", "run_id"),
+        ("execution", "issuer_id"),
+        ("launch", "runtime_id"),
+        ("execution", "effective_code_ref"),
+        ("execution", "started_at"),
+        ("launch", "content_sha256"),
+    ):
+        for bad in ([], {}, 1):
+            r = _records()
+            r[path[0]][path[1]] = bad
+            assert _check(r)["predicate"] == NP.NOT_SHOWN, (path, bad)
+    for field in ("source_id", "fetched_at", "content_sha256_of_bytes", "by_kernel"):
+        for bad in ([], {}):
+            r = _records()
+            r["execution"]["acquisition"][field] = bad
+            assert _check(r)["predicate"] == NP.NOT_SHOWN, (field, bad)

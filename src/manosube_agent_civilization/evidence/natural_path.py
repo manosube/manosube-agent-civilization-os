@@ -216,7 +216,10 @@ def check_natural_path(
             no("EFFECTIVE_CODE_MISSING")
         if not _text(execution.get("effective_config_ref")):
             no("EFFECTIVE_CONFIG_MISSING")
-        if execution.get("result") not in RESULTS:
+        # a malformed result (a list, an object) is a missing result, never an exception: the predicate
+        # reports it with every other reason
+        res = execution.get("result")
+        if not isinstance(res, str) or res not in RESULTS:
             no("RESULT_MISSING")
 
     return {
