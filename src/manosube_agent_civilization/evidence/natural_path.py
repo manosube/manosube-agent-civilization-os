@@ -31,8 +31,12 @@ What the predicate requires, every item checked and every failure named (fail-cl
 5. **Effective code and configuration** stated by the execution record.
 6. **A result.** ``SUCCEEDED`` or ``FAILED`` -- a failed run is still a natural-path run; whether it met
    the required claims is Difference's question, never asked here.
-7. **Fresh twice.** The run ended, and each record was fetched, within the bounds the caller states,
-   measured from an instant the caller admits (this module reads no clock).
+7. **Fresh twice, and in time.** The run ended, and each record was fetched, within the bounds the caller
+   states, measured from an instant the caller admits (this module reads no clock) -- and none of them
+   after it; the launch record was fetched no earlier than the launch, the execution record no earlier
+   than the run's end.
+8. **Identifiers are values.** Every identifier in the binding's lists and every identifier a record is
+   matched by is a non-empty string; a missing id never matches a list.
 
 Correspondence to a Change (the effective code contains it) is a separate question with its own function
 (:func:`code_contains_change`); it is not part of the natural-path predicate.
@@ -69,6 +73,10 @@ REASONS: dict[str, str] = {
     "RESULT_MISSING": "the execution record states no result",
     "RUN_TOO_OLD": "the run ended before the freshness bound",
     "FETCH_TOO_OLD": "a record was fetched before the freshness bound",
+    "AFTER_THE_ADMITTED_INSTANT": "an instant (an end or a fetch) lies after the instant admitted for the check",
+    "FETCHED_BEFORE_THE_EVENT": "the launch record was fetched before the launch, or the execution record "
+    "before the run ended",
+    "ID_MISSING": "a record carries no source id or launch path id to match",
 }
 
 
@@ -84,6 +92,16 @@ def _instant(x: Any) -> datetime | None:
 
 def _text(x: Any) -> bool:
     return isinstance(x, str) and bool(x.strip())
+
+
+def _ids(x: Any) -> bool:
+    """A non-empty list of identifiers, every one a non-empty string (``[None]`` or ``[""]`` is no list)."""
+    return isinstance(x, (list, tuple)) and bool(x) and all(_text(i) for i in x)
+
+
+def _member(x: Any, allowed: Any) -> bool:
+    """A valid identifier found in a valid list -- a missing id never matches anything."""
+    return _text(x) and _ids(allowed) and x in allowed
 
 
 def check_natural_path(
@@ -117,10 +135,8 @@ def check_natural_path(
         _text(binding.get("runtime_id"))
         and _text(binding.get("execution_issuer_id"))
         and _text(binding.get("launch_issuer_id"))
-        and isinstance(binding.get("launch_path_ids"), (list, tuple))
-        and bool(binding.get("launch_path_ids"))
-        and isinstance(binding.get("allowed_source_ids"), (list, tuple))
-        and bool(binding.get("allowed_source_ids"))
+        and _ids(binding.get("launch_path_ids"))
+        and _ids(binding.get("allowed_source_ids"))
     )
     if not bind_ok:
         no("BINDING_INCOMPLETE")
@@ -131,6 +147,7 @@ def check_natural_path(
         "execution": binding.get("execution_issuer_id"),
     }
 
+    fetched_at: dict[str, datetime | None] = {}
     for kind in RECORD_KINDS:
         r = records.get(kind)
         if not isinstance(r, Mapping):
@@ -140,15 +157,19 @@ def check_natural_path(
         if not isinstance(acq, Mapping) or acq.get("by_kernel") is not True:
             no("NOT_ACQUIRED_BY_THE_KERNEL", kind)
         else:
-            if acq.get("source_id") not in (binding.get("allowed_source_ids") or ()):
+            if not _text(acq.get("source_id")):
+                no("ID_MISSING", f"{kind}.source_id")
+            elif not _member(acq.get("source_id"), binding.get("allowed_source_ids")):
                 no("SOURCE_NOT_ALLOWED", kind)
             if not _text(r.get("content_sha256")) or acq.get("content_sha256_of_bytes") != r.get(
                 "content_sha256"
             ):
                 no("CONTENT_ADDRESS_MISMATCH", kind)
-            fetched = _instant(acq.get("fetched_at"))
+            fetched = fetched_at[kind] = _instant(acq.get("fetched_at"))
             if fetched is None:
                 no("TIME_MISSING", f"{kind}.fetched_at")
+            elif now is not None and fetched > now:
+                no("AFTER_THE_ADMITTED_INSTANT", f"{kind}.fetched_at")
             elif now is not None and now - fetched > max_fetch_age:
                 no("FETCH_TOO_OLD", kind)
         if r.get("issuer_id") != issuer_of[kind] or not _text(r.get("issuer_id")):
@@ -160,7 +181,9 @@ def check_natural_path(
 
     launch, execution = records.get("launch"), records.get("execution")
     if isinstance(launch, Mapping) and isinstance(execution, Mapping):
-        if launch.get("launch_path_id") not in (binding.get("launch_path_ids") or ()):
+        if not _text(launch.get("launch_path_id")):
+            no("ID_MISSING", "launch.launch_path_id")
+        elif not _member(launch.get("launch_path_id"), binding.get("launch_path_ids")):
             no("LAUNCH_PATH_NOT_REGISTERED", "launch")
         if (
             _text(launch.get("run_id"))
@@ -178,8 +201,17 @@ def check_natural_path(
                 no("TIME_MISSING", name)
         if launched and started and ended and not (launched <= started <= ended):
             no("ORDER_VIOLATED")
-        if ended is not None and now is not None and now - ended > max_run_age:
+        if ended is not None and now is not None and ended > now:
+            no("AFTER_THE_ADMITTED_INSTANT", "ended_at")
+        elif ended is not None and now is not None and now - ended > max_run_age:
             no("RUN_TOO_OLD")
+        # a record is fetched after the event it records: the launch record no earlier than the launch, the
+        # execution record no earlier than the run's end (a completion record fetched before the end is not one)
+        fl, fe = fetched_at.get("launch"), fetched_at.get("execution")
+        if launched is not None and fl is not None and fl < launched:
+            no("FETCHED_BEFORE_THE_EVENT", "launch")
+        if ended is not None and fe is not None and fe < ended:
+            no("FETCHED_BEFORE_THE_EVENT", "execution")
         if not _text(execution.get("effective_code_ref")):
             no("EFFECTIVE_CODE_MISSING")
         if not _text(execution.get("effective_config_ref")):

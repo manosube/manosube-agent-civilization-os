@@ -121,7 +121,11 @@ def test_counterexample_an_old_run_fetched_again() -> None:
     assert _check(r)["reasons"] == ["RUN_TOO_OLD"]
     r = _records()
     r["execution"]["acquisition"]["fetched_at"] = "2027-01-09T20:00:00+00:00"
-    assert _check(r)["reasons"] == ["FETCH_TOO_OLD:execution"]
+    # fetched long ago -- and, here, before the run it records had even ended
+    assert set(_check(r)["reasons"]) == {
+        "FETCH_TOO_OLD:execution",
+        "FETCHED_BEFORE_THE_EVENT:execution",
+    }
 
 
 def test_counterexample_another_runtimes_record_reused() -> None:
@@ -192,3 +196,63 @@ def test_stage_one_is_not_a_deriver_and_moves_no_level() -> None:
         text = fh.read()
     body = text.split('"""', 2)[2]  # past the module docstring
     assert not any(f'"{lvl}"' in body for lvl in EVIDENCE_LEVEL_SCALE)
+
+
+def test_future_instants_are_refused_not_counted_as_fresh() -> None:
+    """Codex P2 / structural review on ba35352: a negative age is not fresh."""
+    r = _records()
+    r["execution"]["ended_at"] = "2099-01-01T00:00:00+00:00"
+    assert "AFTER_THE_ADMITTED_INSTANT:ended_at" in _check(r)["reasons"]
+    r = _records()
+    for k in ("launch", "execution"):
+        r[k]["acquisition"]["fetched_at"] = "2099-01-01T00:00:00+00:00"
+    got = _check(r)
+    assert "AFTER_THE_ADMITTED_INSTANT:launch.fetched_at" in got["reasons"]
+    assert "AFTER_THE_ADMITTED_INSTANT:execution.fetched_at" in got["reasons"]
+    # everything in 2099 against an admitted instant in 2027: nothing is shown
+    r = _records()
+    for k, f in (("launch", "launched_at"), ("execution", "started_at"), ("execution", "ended_at")):
+        r[k][f] = r[k][f].replace("2027", "2099")
+    for k in ("launch", "execution"):
+        r[k]["acquisition"]["fetched_at"] = "2099-01-10T02:30:00+00:00"
+    assert _check(r)["predicate"] == NP.NOT_SHOWN
+
+
+def test_a_missing_identifier_never_matches_an_allowlist() -> None:
+    """Codex P2 / structural review on ba35352: [None] is no allowlist, and a missing id matches nothing."""
+    for bad in ([None], [""], ["source:x", None], ["  "]):
+        assert (
+            "BINDING_INCOMPLETE"
+            in _check(_records(), dict(BINDING, allowed_source_ids=bad))["reasons"]
+        )
+        assert (
+            "BINDING_INCOMPLETE"
+            in _check(_records(), dict(BINDING, launch_path_ids=bad))["reasons"]
+        )
+    r = _records()
+    del r["launch"]["launch_path_id"]
+    for k in ("launch", "execution"):
+        del r[k]["acquisition"]["source_id"]
+    got = _check(r, dict(BINDING, launch_path_ids=[None], allowed_source_ids=[None]))
+    assert got["predicate"] == NP.NOT_SHOWN
+    got = _check(r)
+    assert {
+        "ID_MISSING:launch.launch_path_id",
+        "ID_MISSING:launch.source_id",
+        "ID_MISSING:execution.source_id",
+    } <= set(got["reasons"])
+
+
+def test_a_record_is_fetched_after_the_event_it_records() -> None:
+    """Structural review on ba35352: a launch record fetched before the launch, or a completion record
+    fetched before the run ended, is not a record of that event."""
+    r = _records()
+    r["launch"]["acquisition"]["fetched_at"] = "2027-01-10T01:00:00+00:00"  # launched 01:30
+    assert _check(r)["reasons"] == ["FETCHED_BEFORE_THE_EVENT:launch"]
+    r = _records()
+    r["execution"]["acquisition"]["fetched_at"] = "2027-01-10T01:40:00+00:00"  # ended 01:55
+    assert _check(r)["reasons"] == ["FETCHED_BEFORE_THE_EVENT:execution"]
+    r = _records()  # at the instant itself: in time
+    r["launch"]["acquisition"]["fetched_at"] = "2027-01-10T01:30:00+00:00"
+    r["execution"]["acquisition"]["fetched_at"] = "2027-01-10T01:55:00+00:00"
+    assert _check(r)["predicate"] == NP.SHOWN

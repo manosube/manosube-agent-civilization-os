@@ -33,7 +33,11 @@ A natural path is shown only when all hold:
 4. launched ≤ started ≤ ended;
 5. the execution record states its effective code and configuration;
 6. it states a result, SUCCEEDED or FAILED -- a failed run is still a natural-path run;
-7. the run ended, and each record was fetched, within the stated bounds from an admitted instant.
+7. the run ended, and each record was fetched, within the stated bounds from an admitted instant, and
+   none of them after it (a negative age is not fresh); the launch record was fetched no earlier than the
+   launch, the execution record no earlier than the run's end;
+8. every identifier in the binding's lists, and every identifier a record is matched by, is a non-empty
+   string -- a missing id never matches a list.
 
 Any failure is named (`natural_path.REASONS`) and holds the predicate (fail-closed).
 
