@@ -311,7 +311,7 @@ src/manosube_agent_civilization/
 | `difference` | Difference identity、derivation、lifecycle、completion and closure policy evaluation |
 | `authority` | Rules、approval、prohibition、scope and deterministic decision |
 | `change` | Authorized Change identity and construction |
-| `evidence` | Evidence identity、construction、levels and sufficiency |
+| `evidence` | Evidence identity、construction、levels and sufficiency。`natural_path`はIssue #128の自然経路述語（第1段階、levelは導出しない） |
 | `reflow` | Closure route、atomic transition composition、reopen and lineage |
 | `store` | Sole persistent file-store interface and atomic write ownership |
 | `binding` | Project admission、boundary、identity and canonical binding route |
