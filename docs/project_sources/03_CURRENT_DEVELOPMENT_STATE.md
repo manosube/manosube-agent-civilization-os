@@ -9813,3 +9813,10 @@ PR readiness follow-up (proposed): malformed execution-boundary action members a
 PR readiness regression follow-up (proposed): canonical positive controls now precede forged-receipt, revoked-authority, unreadable-history, malformed-Git-metadata, production-observer and undeclared-benchmark-claim refusals. Unit lookup/commit doubles establish decision behavior only; existing durable Store, real network and real process integration tests remain required. Run 38075701303 passed all five test partitions but measured 89.01% coverage at dd629366bade1a7fcc86e6045ad131e3ea72e9f9. Readiness still requires a new full run to satisfy the unchanged 90% gate; these proposed additions do not claim independent reproduction or release approval.
 
 Issue #128（proposed, stage 1）：正規の自然経路の実行記録からE4を導出する条件について、構造参謀判断とHuman批准を受け、`evidence/natural_path.py`に述語`check_natural_path`を追加した（ADR-0033）。この段階の述語はEvidence Levelを導出しない。返すのは`NATURAL_PATH_SHOWN`／`NATURAL_PATH_NOT_SHOWN`と、すべての理由である。検証する項目は次のとおり：Kernel自身による取得、内容アドレス、許可された観測元、発行主体と対象Runtimeの結び付け（起動主体と実行主体は別）、正規の起動主体の起動記録と実行記録の同一実行IDでの対応、時刻の順序、実効コード・設定、実行結果、実行終了と取得の二重の鮮度。`DERIVABLE_LEVELS`は`{E0, E1}`のままで、唯一のderiverは引き続き`derive_evidence`である。第2段階では、この述語の入力をKernelが生成した記録（ACTIVEで署名済みのdeployment declarationと、Runtime observation receipt）だけに結び付け、そのうえでderiverがE4を導出する。
+
+Issue #128（proposed, stage 2a）：第2段階の案A（Runtimeが信頼鍵とStoreの履歴を解決し、Evidenceが署名・指紋・述語を純粋に再検証する）について、構造参謀判断とHumanの支持を受けた。その最初の段として、次の3つを追加した。
+- `01_SCHEMA/runtime/natural_path_declaration.schema.json`と`runtime/natural_path_declaration.py`：Humanが署名する組の宣言で、`MonotonicChainSpec`による連鎖を持ち、コミット時にBootしてHuman署名を検証する。あわせて`in_force_at`を追加した。これは、時刻tに有効だった世代を、`declared_at`・`valid_from`・`valid_until`と連鎖の順序だけで決める関数で、境界上や順序が逆の場合は`UNDETERMINED`として保留する。
+- `evidence/natural_path.verify_natural_path_grounding`：Runtimeから渡されたグラウンディングを再検証する純粋な関数。Human署名、現行世代、配備宣言の参照、受領記録の結果と取得元、`observed_fields`から再計算した内容指紋、記録の結び付けと各主体の署名を確かめたうえで、実行記録の`observed_at`を基準時刻として第1段階の述語を通す。
+- 宣言の意味フィールドと署名ペイロードは、この関数側に一つだけ定義する。
+この段では、`DERIVABLE_LEVELS`と`derive_evidence`はまだ変えない。2bでRuntimeのhandoff（新規と再現）とE4専用の入口を、2cでReflowの3つの経路との結合を加える。
+

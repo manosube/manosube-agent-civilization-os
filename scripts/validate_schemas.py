@@ -172,8 +172,13 @@ def main() -> int:
     # (Issue #92, `ADOPT_PHASE_22_V1_0_ACCEPTANCE`; `v1_0_acceptance_bundle`, the content-
     # addressed record combining Gate 22's mechanical predicate matrix, the v1.0-blocking
     # Difference disposition, negative-control results, and the release identity surface)
-    # adds one more, making 96.
-    if len(paths) != 96 or len(set(ids)) != len(paths) or None in ids:
+    # adds one more, making 96. Issue #128's own stage 2 (ADR-0033, structural advisor's judgment
+    # and Human ratification) adds one more, owned by the existing `runtime` package:
+    # `natural_path_declaration` -- the Human-signed record naming which launcher and which runner,
+    # each bound to the exact generation of its own runtime deployment declaration and carrying its
+    # own signing key, carry a Runtime's registered natural path, with the key custody premise the
+    # Kernel cannot verify stated by the Human -- making 97.
+    if len(paths) != 97 or len(set(ids)) != len(paths) or None in ids:
         raise SystemExit("schema inventory or unique $id gate failed")
 
     for schema in schemas:
