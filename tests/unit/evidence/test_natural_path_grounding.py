@@ -387,3 +387,32 @@ def test_the_envelope_fields_match_the_runtime_definition() -> None:
     from manosube_agent_civilization.runtime.identity import ENVELOPE_SEMANTIC_FIELDS
 
     assert NP.ENVELOPE_SEMANTIC_FIELDS == ENVELOPE_SEMANTIC_FIELDS
+
+
+def test_two_missing_values_are_never_a_match() -> None:
+    """Structural review on d2b8803: a required metadata field AND the stored fingerprint both
+    removed -- None == None must not pass the comparison."""
+    g, a = _world()
+    del g["execution_envelope"]["adapter_identity"]
+    del g["execution_envelope"]["runtime_observation_semantic_fingerprint"]
+    got = NP.verify_natural_path_grounding(g, a)
+    assert got["predicate"] == NP.NOT_SHOWN
+    assert "ENVELOPE_FINGERPRINT_MISMATCH:execution" in got["reasons"]
+    g, a = _world()
+    del g["launch_envelope"]["observed_content_fingerprint"]
+    _reseal(g["launch_envelope"])
+    assert (
+        "CONTENT_FINGERPRINT_MISMATCH:launch" in NP.verify_natural_path_grounding(g, a)["reasons"]
+    )
+    g, a = _world()
+    del g["runner_deployment_declaration"]["runtime_deployment_declaration_semantic_fingerprint"]
+    del g["natural_path_declaration"]["runner"]["deployment_declaration"]["semantic_fingerprint"]
+    assert "DEPLOYMENT_NOT_AS_DECLARED:runner" in NP.verify_natural_path_grounding(g, a)["reasons"]
+    g, a = _world()
+    del g["execution_envelope"]["target_identity"]["deployment_declaration_ref"]["id"]
+    del g["natural_path_declaration"]["runner"]["deployment_declaration"]["id"]
+    _reseal(g["execution_envelope"])
+    assert (
+        "ENVELOPE_FROM_ANOTHER_DEPLOYMENT:execution"
+        in NP.verify_natural_path_grounding(g, a)["reasons"]
+    )

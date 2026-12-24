@@ -345,6 +345,12 @@ ENVELOPE_SEMANTIC_FIELDS: tuple[str, ...] = (
 )
 
 
+def _same(recomputed: Any, stored: Any) -> bool:
+    """Both present (non-empty strings) AND equal -- two missing values are never a match."""
+
+    return _text(recomputed) and _text(stored) and recomputed == stored
+
+
 def envelope_semantic_fingerprint(envelope: Mapping[str, Any]) -> str | None:
     """``sha256(canonical_json_bytes(projection))`` over :data:`ENVELOPE_SEMANTIC_FIELDS`, or
     ``None`` when a field is missing."""
@@ -475,9 +481,13 @@ def verify_natural_path_grounding(
     for role, dep in deps.items():
         ref = (npd.get(role) or {}).get("deployment_declaration") or {}
         if not (
-            dep.get("runtime_deployment_declaration_id") == ref.get("id")
-            and dep.get("runtime_deployment_declaration_semantic_fingerprint")
-            == ref.get("semantic_fingerprint")
+            _same(dep.get("runtime_deployment_declaration_id"), ref.get("id"))
+            and _same(
+                dep.get("runtime_deployment_declaration_semantic_fingerprint"),
+                ref.get("semantic_fingerprint"),
+            )
+            and isinstance(dep.get("generation"), int)
+            and not isinstance(dep.get("generation"), bool)
             and dep.get("generation") == ref.get("generation")
         ):
             no("DEPLOYMENT_NOT_AS_DECLARED", role)
@@ -494,18 +504,20 @@ def verify_natural_path_grounding(
         dep_ref = ((env.get("target_identity") or {}).get("deployment_declaration_ref") or {}).get(
             "id"
         )
-        if dep_ref != ((npd.get(role) or {}).get("deployment_declaration") or {}).get("id"):
+        if not _same(
+            dep_ref, ((npd.get(role) or {}).get("deployment_declaration") or {}).get("id")
+        ):
             no("ENVELOPE_FROM_ANOTHER_DEPLOYMENT", kind)
         fields = env.get("observed_fields")
         if not isinstance(fields, Mapping):
             no("FIELDS_WITHHELD", kind)
             continue
-        if observed_content_fingerprint(fields) != env.get("observed_content_fingerprint"):
+        if not _same(observed_content_fingerprint(fields), env.get("observed_content_fingerprint")):
             no("CONTENT_FINGERPRINT_MISMATCH", kind)
         # the WHOLE committed envelope, not only its body: observed_at (the E4 instant), the target,
         # the boundary and the outcome are all covered by its own semantic fingerprint
-        if envelope_semantic_fingerprint(env) != env.get(
-            "runtime_observation_semantic_fingerprint"
+        if not _same(
+            envelope_semantic_fingerprint(env), env.get("runtime_observation_semantic_fingerprint")
         ):
             no("ENVELOPE_FINGERPRINT_MISMATCH", kind)
         boundary = env.get("boundary") or {}
