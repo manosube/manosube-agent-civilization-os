@@ -172,6 +172,7 @@ import manosube_agent_civilization.runtime.errors as errors_module
 import manosube_agent_civilization.runtime.evidence_handoff as evidence_handoff_module
 import manosube_agent_civilization.runtime.identity as identity_module
 import manosube_agent_civilization.runtime.natural_path_declaration as natural_path_declaration_module
+import manosube_agent_civilization.runtime.natural_path_handoff as natural_path_handoff_module
 import manosube_agent_civilization.runtime.network as network_module
 import manosube_agent_civilization.runtime.root_admission as root_admission_module
 import manosube_agent_civilization.runtime.route as route_module
@@ -196,6 +197,7 @@ _ALL_PACKAGE_MODULES = (
     transition_chain_module,
     transport_control_module,
     natural_path_declaration_module,
+    natural_path_handoff_module,
 )
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -1478,3 +1480,13 @@ def test_shipped_kernel_package_imports_no_tests_module_anywhere() -> None:
         assert not any(name == "tests" or name.startswith("tests.") for name in imported), (
             f"{module.__name__} imports a tests module: {imported}"
         )
+
+
+def test_the_natural_path_handoff_reaches_evidence_only_through_evidence_handoff() -> None:
+    """Issue #128 stage 2b: the handoff never calls derive_evidence itself -- the one call stays in
+    evidence_handoff, which passes the natural-path anchor through."""
+
+    assert _call_site_count(natural_path_handoff_module, "derive_evidence") == 0
+    assert (
+        _call_site_count(natural_path_handoff_module, "route_runtime_observation_to_evidence") == 1
+    )

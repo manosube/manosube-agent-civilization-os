@@ -119,6 +119,8 @@ def route_runtime_observation_to_evidence(
     receipt: RuntimeObservationReceipt,
     project_id: str,
     evidence_request: Mapping[str, Any],
+    *,
+    natural_path: tuple[Mapping[str, Any], Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Hand *receipt* off to the existing Evidence owner and return the one canonical Evidence
     record it derives from *evidence_request*.
@@ -247,7 +249,15 @@ def route_runtime_observation_to_evidence(
     request = dict(evidence_request)
     request["verification_result_provenance"] = provenance
 
-    evidence = derive_evidence(request)
+    # Issue #128 stage 2b: the one route to E4 -- only from natural_path_handoff, which resolved the
+    # grounding from the Store and the anchor from a fresh Boot. The Evidence owner re-verifies all
+    # of it; this stays the one call to derive_evidence in this package.
+    anchor: dict[str, Any] | None = None
+    if natural_path is not None:
+        grounding, natural_anchor = natural_path
+        request["natural_path_grounding"] = dict(grounding)
+        anchor = dict(natural_anchor)
+    evidence = derive_evidence(request, natural_path_anchor=anchor)
 
     if evidence["verification_result_provenance"] != provenance:
         raise RuntimeRequirementError(

@@ -24,6 +24,7 @@
     "remaining_differences": {"$ref": "#/$defs/unordered_references"},
     "evidence_level": {"enum": ["E0", "E1", "E2", "E3", "E4", "E5", "E6"]},
     "verification_result_provenance": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/verification_result_provenance"}]},
+    "natural_path_provenance": {"description": "Issue #128 stage 2b (ADR-0033): present only on natural-path (E4) Evidence -- what the Kernel re-verified, apart from what the Human premised.", "type": "object", "required": ["admitted_instant", "verified_by_kernel", "premised_by_human"], "properties": {"admitted_instant": {"$ref": "../common/timestamp.schema.json"}, "verified_by_kernel": {"type": "object"}, "premised_by_human": {"type": "object"}}, "additionalProperties": false},
     "evidence_semantic_fingerprint": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])"}
   },
   "allOf": [

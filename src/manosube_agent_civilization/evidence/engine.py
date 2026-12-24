@@ -39,6 +39,7 @@ predecessor is therefore not refused; it is inexpressible.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from copy import deepcopy
 from typing import Any
 
@@ -340,7 +341,61 @@ def _observed_result(observation: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def derive_evidence(request: dict[str, Any]) -> dict[str, Any]:
+NATURAL_PATH_GROUNDING_KEY = "natural_path_grounding"
+
+
+def _natural_path_evidence(request: dict[str, Any], anchor: Any) -> dict[str, Any]:
+    """Issue #128 stage 2b (ADR-0033 §4): the one route to E4.
+
+    Reached only when the Runtime natural-path handoff passes *anchor* (the Boot-restored Human
+    key and the ids it established as current/in force). The grounding is re-verified here in full
+    (:func:`~.natural_path.verify_natural_path_grounding`); the level is decided here and nowhere
+    else. The Evidence is Change-Free Verification Evidence of the execution envelope, its
+    timestamp fixed to that envelope's own ``observed_at``: re-deriving it later never makes it
+    newer."""
+
+    from .natural_path import SHOWN, verify_natural_path_grounding
+
+    if not isinstance(anchor, Mapping):
+        raise EvidenceError("a natural-path anchor must be an explicit mapping")
+    body = deepcopy(request)
+    grounding = body.pop(NATURAL_PATH_GROUNDING_KEY, None)
+    if not isinstance(grounding, Mapping):
+        raise EvidenceError("a natural-path anchor was passed without a natural_path_grounding")
+    verdict = verify_natural_path_grounding(grounding, anchor)
+    if verdict["predicate"] != SHOWN:
+        raise EvidenceError(
+            "the natural path is not shown -- held, not refused as a failure of the run: "
+            + ", ".join(verdict["reasons"])
+        )
+    if body.get("recorded_at") != verdict["admitted_instant"]:
+        raise EvidenceError(
+            "natural-path Evidence is recorded at the Kernel's own observation of the run's record "
+            f"({verdict['admitted_instant']!r}), never at another instant: {body.get('recorded_at')!r}"
+        )
+    evidence = _derive(body)
+    provenance = evidence.get("verification_result_provenance") or {}
+    execution_envelope_id = (grounding.get("execution_envelope") or {}).get(
+        "runtime_observation_envelope_id"
+    )
+    if (
+        evidence.get("evidence_position") != CHANGE_FREE_VERIFICATION_EVIDENCE
+        or provenance.get("requirement_id") != execution_envelope_id
+    ):
+        raise EvidenceError(
+            "natural-path Evidence must be the Change-Free Verification Evidence of the execution "
+            "record's own envelope"
+        )
+    evidence["evidence_level"] = "E4"
+    evidence["natural_path_provenance"] = {
+        "admitted_instant": verdict["admitted_instant"],
+        "verified_by_kernel": verdict["verified_by_kernel"],
+        "premised_by_human": verdict["premised_by_human"],
+    }
+    return _finalize(evidence)
+
+
+def derive_evidence(request: dict[str, Any], *, natural_path_anchor: Any = None) -> dict[str, Any]:
     """Return one canonical Evidence record for one grounded request.
 
     The returned record is schema-valid and content-addressed: the same grounded observation
@@ -354,6 +409,15 @@ def derive_evidence(request: dict[str, Any]) -> dict[str, Any]:
     """
 
     try:
+        if natural_path_anchor is not None:
+            return _natural_path_evidence(request, natural_path_anchor)
+        if isinstance(request, Mapping) and NATURAL_PATH_GROUNDING_KEY in request:
+            # The generic entry never yields E4 (Issue #128): a grounding with a self-chosen key
+            # and a self-consistent set is refused here, whatever it contains.
+            raise EvidenceError(
+                "a natural_path_grounding reaches Evidence only through the Runtime natural-path "
+                "handoff -- the generic request entry never derives E4"
+            )
         return _derive(request)
     except EvidenceError:
         raise

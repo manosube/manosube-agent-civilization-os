@@ -85,3 +85,20 @@ Stage 2 lands in three reviews: 2a (declaration chain, `in_force_at`, pure re-ve
 (Runtime handoff in new and reproduction modes, the E4 entry, `DERIVABLE_LEVELS`, sufficiency), 2c
 (Reflow's closure evaluation, persistence and terminal-reason resolver through the handoff).
 
+## 5. Stage 2b delivered
+
+- `derive_evidence(request, *, natural_path_anchor=None)`: the generic entry refuses any request
+  carrying `natural_path_grounding`; with an anchor, the grounding is re-verified in full and the
+  record is Change-Free Verification Evidence of the execution envelope at level E4, its
+  `timestamp` equal to that envelope's `observed_at`, carrying `natural_path_provenance`
+  (`admitted_instant`, `verified_by_kernel`, `premised_by_human`). The field joins the identity and
+  the semantic fingerprint only when present, so every earlier record keeps its content address.
+- `runtime/natural_path_handoff.route_natural_path_to_evidence(store, project_id, request, mode)`:
+  resolves every record from the Store by the ids in `natural_path_ref`, Boots each declaration's
+  own Binding for the Human key, and establishes the judgement point -- NEW: current generations
+  (pointers read before and after resolution) AND in force at `observed_at`; REPRODUCE: in force at
+  `observed_at`. It reaches Evidence only through `evidence_handoff`, still the one caller of
+  `derive_evidence` in the Runtime package.
+- `DERIVABLE_LEVELS = {E0, E1, E4}`; E2, E3, E5, E6 stay unreachable; an E4 floor is decided on the
+  Evidence offered.
+

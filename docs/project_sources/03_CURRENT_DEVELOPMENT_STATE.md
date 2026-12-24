@@ -9820,3 +9820,13 @@ Issue #128（proposed, stage 2a）：第2段階の案A（Runtimeが信頼鍵とS
 - 宣言の意味フィールドと署名ペイロードは、この関数側に一つだけ定義する。
 この段では、`DERIVABLE_LEVELS`と`derive_evidence`はまだ変えない。2bでRuntimeのhandoff（新規と再現）とE4専用の入口を、2cでReflowの3つの経路との結合を加える。
 
+Issue #128（proposed, stage 2b）：E4の導出経路を追加した。
+- `derive_evidence`は、`natural_path_anchor`を受け取ったときだけE4を導出する。汎用の要求に`natural_path_grounding`が含まれていれば拒否する。
+- `runtime/natural_path_handoff.py`はStoreから記録を解決し、次のどちらかのモードで判定時点を確定する。
+  - NEW：判定時点で現行世代であり、かつ`observed_at`の時点で有効だったこと
+  - REPRODUCE：`observed_at`の時点で有効だったこと
+- 確定後は`evidence_handoff`だけを経由してEvidenceへ渡す。
+- E4のEvidenceの時刻は、実行記録の観測時刻に固定する。
+- `DERIVABLE_LEVELS`は`{E0, E1, E4}`になった。
+- Reflowの3つの経路との結合は2cで行う。
+
