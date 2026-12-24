@@ -138,6 +138,7 @@
 01_SCHEMA/reflow/.gitkeep
 01_SCHEMA/reflow/kernel_source_witness.schema.json
 01_SCHEMA/reflow/material_contradiction.schema.json
+01_SCHEMA/runtime/natural_path_declaration.schema.json
 01_SCHEMA/runtime/runtime_deployment_declaration.schema.json
 01_SCHEMA/runtime/runtime_observation_envelope.schema.json
 01_SCHEMA/runtime/runtime_root_admission.schema.json
@@ -525,6 +526,7 @@ src/manosube_agent_civilization/runtime/engine.py
 src/manosube_agent_civilization/runtime/errors.py
 src/manosube_agent_civilization/runtime/evidence_handoff.py
 src/manosube_agent_civilization/runtime/identity.py
+src/manosube_agent_civilization/runtime/natural_path_declaration.py
 src/manosube_agent_civilization/runtime/network.py
 src/manosube_agent_civilization/runtime/root_admission.py
 src/manosube_agent_civilization/runtime/route.py
@@ -772,6 +774,7 @@ tests/integration/projection/test_project_to_github.py
 tests/integration/projection/test_project_to_github_atomic_claims.py
 tests/integration/projection/test_receipt_handoff_corroboration.py
 tests/integration/projection/test_v3_real_github_vertical_proof.py
+tests/integration/runtime/test_natural_path_declaration_chain.py
 tests/integration/runtime/test_runtime_adapter_boundary_escape.py
 tests/integration/runtime/test_runtime_authority_freshness.py
 tests/integration/runtime/test_runtime_bootstrap_continuity.py
@@ -872,6 +875,7 @@ tests/unit/difference/test_upstream_payload.py
 tests/unit/difference/test_validation_totality.py
 tests/unit/evidence/test_guard_injection.py
 tests/unit/evidence/test_natural_path.py
+tests/unit/evidence/test_natural_path_grounding.py
 tests/unit/evidence/test_request_totality.py
 tests/unit/model_runtime/test_model_evidence_attestation_guards.py
 tests/unit/model_runtime/test_model_runtime_identity.py
