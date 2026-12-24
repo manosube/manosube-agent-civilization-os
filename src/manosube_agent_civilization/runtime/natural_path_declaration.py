@@ -334,8 +334,18 @@ def in_force_at(
     record: Mapping[str, Any],
     instant: str,
 ) -> tuple[str, str]:
-    """Whether the committed *record* of a monotonic chain was in force at *instant*."""
+    """Whether the committed *record* of a monotonic chain was in force at *instant*.
 
+    The candidate itself is first resolved from the Store by its own id and must be exactly the
+    committed record (a signed but never committed declaration proves no history): otherwise
+    UNDETERMINED."""
+
+    own_id = record.get(id_field)
+    committed = (
+        store.resolve_record(project_id, record_kind, own_id) if isinstance(own_id, str) else None
+    )
+    if not isinstance(committed, Mapping) or dict(committed) != dict(record):
+        return UNDETERMINED, "CANDIDATE_NOT_COMMITTED"
     state, successor = committed_successor(store, project_id, record_kind, id_field, record)
     if state == UNDETERMINED:
         return UNDETERMINED, "SUCCESSOR_HISTORY_UNDETERMINED"

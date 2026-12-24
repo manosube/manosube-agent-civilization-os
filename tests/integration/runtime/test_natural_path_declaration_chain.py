@@ -176,3 +176,19 @@ def test_a_successor_declared_before_its_predecessor_or_an_unreadable_instant_is
         N.NOT_EFFECTIVE,
         "OUTSIDE_ITS_OWN_WINDOW",
     )
+
+
+def test_a_signed_candidate_never_committed_proves_no_history(_world: dict[str, Any]) -> None:
+    """Structural review on 3a45fb2: an ACTIVE, Human-signed declaration that was never committed."""
+    g0 = _npd(_world)
+    assert _in_force(_world, g0, "2026-05-01T00:00:00Z") == (
+        N.UNDETERMINED,
+        "CANDIDATE_NOT_COMMITTED",
+    )
+    _commit(_world, g0, "2026-03-01T01:00:00Z")
+    altered = dict(g0, valid_until="2026-12-30T00:00:00Z")  # same id, different content
+    assert _in_force(_world, altered, "2026-05-01T00:00:00Z") == (
+        N.UNDETERMINED,
+        "CANDIDATE_NOT_COMMITTED",
+    )
+    assert _in_force(_world, g0, "2026-05-01T00:00:00Z") == (N.EFFECTIVE, "NO_SUCCESSOR")

@@ -110,17 +110,29 @@ def _envelope(
     fields = dict(body)
     if signer is not None:
         fields["signature"] = _sign(signer, key_id, NP.record_signing_payload(fields))
-    return {
+    env = {
         "runtime_observation_envelope_id": f"RUNTIME-OBSERVATION-{kind.upper()}",
-        "observation_outcome": "OBSERVED",
-        "observed_at": observed_at,
+        "project_id": "PROJECT-EXAMPLE",
         "target_identity": {
             "deployment_declaration_ref": {"kind": "runtime_deployment_declaration", "id": dep}
         },
+        "target_fingerprint": "sha256:" + "c" * 64,
         "boundary": {"permitted_fields": sorted(fields), "redaction_fields": []},
+        "boundary_fingerprint": "sha256:" + "d" * 64,
+        "observation_request_identity": "RUNTIME-OBSERVATION-REQUEST-" + "E" * 64,
+        "observed_at": observed_at,
+        "observation_outcome": "OBSERVED",
         "observed_fields": fields,
         "observed_content_fingerprint": NP.observed_content_fingerprint(fields),
+        "adapter_identity": {"adapter": "example"},
+        "human_authority_ref": {"kind": "human_authority", "id": "AUTH-EXAMPLE"},
     }
+    return _reseal(env)
+
+
+def _reseal(env: dict[str, Any]) -> dict[str, Any]:
+    env["runtime_observation_semantic_fingerprint"] = NP.envelope_semantic_fingerprint(env)
+    return env
 
 
 def _world(**over: Any) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -219,6 +231,7 @@ def test_a_key_carried_by_the_record_or_the_caller_is_never_used() -> None:
     body["signing_key"] = _public(STRANGER, "KEY-LAUNCHER-EXAMPLE")
     body["signature"] = _sign(STRANGER, "KEY-LAUNCHER-EXAMPLE", NP.record_signing_payload(body))
     g["launch_envelope"]["observed_content_fingerprint"] = NP.observed_content_fingerprint(body)
+    _reseal(g["launch_envelope"])
     assert (
         "RECORD_NOT_SIGNED_BY_ITS_PARTY:launch" in NP.verify_natural_path_grounding(g, a)["reasons"]
     )
@@ -274,6 +287,11 @@ def test_a_key_carried_by_the_record_or_the_caller_is_never_used() -> None:
 def test_every_runtime_handed_fact_is_recomputed(breaks: Any, reason: str) -> None:
     g, a = _world()
     breaks(g, a)
+    if (
+        reason != "CONTENT_FINGERPRINT_MISMATCH:execution"
+    ):  # resealed: each reason stands on its own
+        for k in ("launch_envelope", "execution_envelope"):
+            _reseal(g[k])
     got = NP.verify_natural_path_grounding(g, a)
     assert got["predicate"] == NP.NOT_SHOWN and reason in got["reasons"], got["reasons"]
 
@@ -310,3 +328,62 @@ def test_a_declaration_outside_its_window_or_not_active_at_the_instant() -> None
     a["current_ids"]["natural_path_declaration_id"] = npd["natural_path_declaration_id"]
     got = NP.verify_natural_path_grounding(copy.deepcopy(g), a)
     assert "DECLARATION_OUT_OF_WINDOW" in got["reasons"]
+
+
+def test_a_receipt_changed_only_in_its_metadata_is_detected() -> None:
+    """Structural review on 3a45fb2: body and signatures intact, observed_at moved within the freshness
+    bound -- the envelope's own semantic fingerprint no longer matches."""
+    g, a = _world()
+    g["execution_envelope"]["observed_at"] = "2027-01-10T02:31:00Z"
+    got = NP.verify_natural_path_grounding(g, a)
+    assert (
+        got["predicate"] == NP.NOT_SHOWN
+        and "ENVELOPE_FINGERPRINT_MISMATCH:execution" in got["reasons"]
+    )
+    for field, value in (
+        ("target_fingerprint", "sha256:" + "f" * 64),
+        ("adapter_identity", {"adapter": "other"}),
+    ):
+        g, a = _world()
+        g["launch_envelope"][field] = value
+        assert (
+            "ENVELOPE_FINGERPRINT_MISMATCH:launch"
+            in NP.verify_natural_path_grounding(g, a)["reasons"]
+        )
+
+
+def test_an_observation_before_the_declaration_was_declared_is_out_of_its_window() -> None:
+    """valid_from earlier than declared_at: the lower bound is max(valid_from, declared_at)."""
+    g, a = _world()
+    npd = _npd(declared_at="2027-01-10T02:29:00Z", valid_from="2027-01-01T00:00:00Z")
+    g["natural_path_declaration"] = npd
+    a["current_ids"]["natural_path_declaration_id"] = npd["natural_path_declaration_id"]
+    for k, signer, kid in (
+        ("launch_envelope", LAUNCHER, "KEY-LAUNCHER-EXAMPLE"),
+        ("execution_envelope", RUNNER, "KEY-RUNNER-EXAMPLE"),
+    ):
+        body = g[k]["observed_fields"]
+        body["natural_path_declaration_id"] = npd["natural_path_declaration_id"]
+        body["signature"] = _sign(signer, kid, NP.record_signing_payload(body))
+        g[k]["observed_content_fingerprint"] = NP.observed_content_fingerprint(body)
+    g["execution_envelope"]["observed_at"] = "2027-01-10T02:28:00Z"  # before declared_at
+    for k in ("launch_envelope", "execution_envelope"):
+        _reseal(g[k])
+    got = NP.verify_natural_path_grounding(g, a)
+    assert got["reasons"] == ["DECLARATION_OUT_OF_WINDOW"], got["reasons"]
+
+
+def test_a_missing_observed_at_or_a_field_outside_the_permitted_set_holds() -> None:
+    g, a = _world()
+    del g["execution_envelope"]["observed_at"]
+    assert "OBSERVED_AT_MISSING" in NP.verify_natural_path_grounding(g, a)["reasons"]
+    g, a = _world()
+    g["execution_envelope"]["boundary"]["permitted_fields"].remove("run_id")
+    _reseal(g["execution_envelope"])
+    assert "FIELDS_WITHHELD:execution" in NP.verify_natural_path_grounding(g, a)["reasons"]
+
+
+def test_the_envelope_fields_match_the_runtime_definition() -> None:
+    from manosube_agent_civilization.runtime.identity import ENVELOPE_SEMANTIC_FIELDS
+
+    assert NP.ENVELOPE_SEMANTIC_FIELDS == ENVELOPE_SEMANTIC_FIELDS

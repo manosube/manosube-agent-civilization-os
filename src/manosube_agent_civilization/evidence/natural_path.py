@@ -325,6 +325,36 @@ def record_signing_payload(observed_fields: Mapping[str, Any]) -> bytes:
     return canonical_json_bytes({k: v for k, v in observed_fields.items() if k != "signature"})
 
 
+#: The fields a Runtime Observation Envelope's semantic fingerprint covers -- the same tuple the
+#: Runtime package mints envelopes under (``runtime.identity.ENVELOPE_SEMANTIC_FIELDS``); a contract
+#: test holds the two equal, so the whole committed envelope (its ``observed_at`` above all) is
+#: re-verified here, never only its body.
+ENVELOPE_SEMANTIC_FIELDS: tuple[str, ...] = (
+    "project_id",
+    "target_identity",
+    "target_fingerprint",
+    "boundary",
+    "boundary_fingerprint",
+    "observation_request_identity",
+    "observed_at",
+    "observation_outcome",
+    "observed_fields",
+    "observed_content_fingerprint",
+    "adapter_identity",
+    "human_authority_ref",
+)
+
+
+def envelope_semantic_fingerprint(envelope: Mapping[str, Any]) -> str | None:
+    """``sha256(canonical_json_bytes(projection))`` over :data:`ENVELOPE_SEMANTIC_FIELDS`, or
+    ``None`` when a field is missing."""
+
+    if any(f not in envelope for f in ENVELOPE_SEMANTIC_FIELDS):
+        return None
+    projection = {f: envelope[f] for f in ENVELOPE_SEMANTIC_FIELDS}
+    return "sha256:" + _hashlib.sha256(canonical_json_bytes(projection)).hexdigest()
+
+
 def observed_content_fingerprint(observed_fields: Mapping[str, Any]) -> str:
     """``sha256(canonical_json_bytes(observed_fields))`` -- the contract the Runtime Observation
     Envelope's ``observed_content_fingerprint`` is computed under; recomputed here, never read."""
@@ -369,6 +399,8 @@ GROUNDING_REASONS: dict[str, str] = {
     "RECORD_NOT_BOUND": "a record body lacks a binding field or names another runtime, declaration or generation",
     "RECORD_NOT_SIGNED_BY_ITS_PARTY": "a record body is not signed by the key the declaration names for its role",
     "LAUNCH_OBSERVED_AFTER_EXECUTION": "the launch record was observed after the execution record",
+    "ENVELOPE_FINGERPRINT_MISMATCH": "an envelope does not hash to its own semantic fingerprint (any field changed)",
+    "OBSERVED_AT_MISSING": "the execution envelope carries no readable observed_at",
 }
 
 
@@ -470,10 +502,22 @@ def verify_natural_path_grounding(
             continue
         if observed_content_fingerprint(fields) != env.get("observed_content_fingerprint"):
             no("CONTENT_FINGERPRINT_MISMATCH", kind)
+        # the WHOLE committed envelope, not only its body: observed_at (the E4 instant), the target,
+        # the boundary and the outcome are all covered by its own semantic fingerprint
+        if envelope_semantic_fingerprint(env) != env.get(
+            "runtime_observation_semantic_fingerprint"
+        ):
+            no("ENVELOPE_FINGERPRINT_MISMATCH", kind)
         boundary = env.get("boundary") or {}
         redacted = set(boundary.get("redaction_fields") or [])
+        permitted = boundary.get("permitted_fields")
         needed = set(RECORD_BINDING_FIELDS[kind]) | {"signature"}
-        if redacted & set(fields) or not needed <= set(fields):
+        if (
+            redacted & (set(fields) | needed)
+            or not needed <= set(fields)
+            or not isinstance(permitted, (list, tuple))
+            or not (set(fields) | needed) <= set(permitted)
+        ):
             no("FIELDS_WITHHELD", kind)
         bodies[kind] = fields
         party = npd.get(role) or {}
@@ -494,8 +538,21 @@ def verify_natural_path_grounding(
     t_launch, t_exec = _instant(envs["launch"].get("observed_at")), _instant(admitted)
     if t_launch is not None and t_exec is not None and t_launch > t_exec:
         no("LAUNCH_OBSERVED_AFTER_EXECUTION")
-    t_from, t_until = _instant(npd.get("valid_from")), _instant(npd.get("valid_until"))
-    if t_exec is None or t_from is None or t_until is None or not (t_from <= t_exec <= t_until):
+    if t_exec is None:
+        no("OBSERVED_AT_MISSING")
+    # the same lower bound in_force_at applies: max(valid_from, declared_at)
+    t_from, t_decl, t_until = (
+        _instant(npd.get("valid_from")),
+        _instant(npd.get("declared_at")),
+        _instant(npd.get("valid_until")),
+    )
+    if (
+        t_exec is None
+        or t_from is None
+        or t_decl is None
+        or t_until is None
+        or not (max(t_from, t_decl) <= t_exec <= t_until)
+    ):
         no("DECLARATION_OUT_OF_WINDOW")
 
     fresh = npd.get("freshness") or {}
