@@ -171,6 +171,7 @@ import manosube_agent_civilization.runtime.engine as engine_module
 import manosube_agent_civilization.runtime.errors as errors_module
 import manosube_agent_civilization.runtime.evidence_handoff as evidence_handoff_module
 import manosube_agent_civilization.runtime.identity as identity_module
+import manosube_agent_civilization.runtime.natural_path_declaration as natural_path_declaration_module
 import manosube_agent_civilization.runtime.network as network_module
 import manosube_agent_civilization.runtime.root_admission as root_admission_module
 import manosube_agent_civilization.runtime.route as route_module
@@ -194,6 +195,7 @@ _ALL_PACKAGE_MODULES = (
     admission_registry_module,
     transition_chain_module,
     transport_control_module,
+    natural_path_declaration_module,
 )
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -726,6 +728,11 @@ def test_evidence_is_imported_only_by_evidence_handoff_and_bootstrap() -> None:
             assert evidence_imports == {"manosube_agent_civilization.evidence"}
         elif module is bootstrap_module:
             assert evidence_imports == {"manosube_agent_civilization.evidence.identity"}
+        elif module is natural_path_declaration_module:
+            # Issue #128 stage 2a: the declaration's semantic fields and signing payload are defined
+            # once, in the pure Evidence module that re-verifies the Human signature at derivation
+            # time -- the committer imports them rather than restating a second definition.
+            assert evidence_imports == {"manosube_agent_civilization.evidence"}
         else:
             assert not evidence_imports, f"{module.__name__} imports evidence: {evidence_imports}"
 
@@ -756,6 +763,7 @@ def test_boot_project_is_imported_only_by_the_route_the_bootstrap_and_committers
         deployment_registry_module,
         admission_registry_module,
         transport_control_module,
+        natural_path_declaration_module,
     ):
         assert any(
             name == "manosube_agent_civilization.boot"
@@ -769,6 +777,7 @@ def test_boot_project_is_imported_only_by_the_route_the_bootstrap_and_committers
             deployment_registry_module,
             admission_registry_module,
             transport_control_module,
+            natural_path_declaration_module,
         ):
             continue
         imported = _imported_module_names(module)

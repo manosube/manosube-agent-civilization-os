@@ -390,11 +390,11 @@ def verify_natural_path_grounding(
             reasons.append(tag)
 
     npd = grounding.get("natural_path_declaration")
-    deps = {
+    deps: dict[str, Any] = {
         "launcher": grounding.get("launcher_deployment_declaration"),
         "runner": grounding.get("runner_deployment_declaration"),
     }
-    envs = {
+    envs: dict[str, Any] = {
         "launch": grounding.get("launch_envelope"),
         "execution": grounding.get("execution_envelope"),
     }

@@ -57,3 +57,31 @@ run as tests. It is not a deriver; `DERIVABLE_LEVELS` stays `{E0, E1}`.
 issuers and the launch paths from an ACTIVE, Human-signed runtime deployment declaration; both records
 from the Kernel's own runtime observation receipts -- and `derive_evidence` derives E4 when the predicate
 holds. A caller-supplied binding or record never reaches the deriver.
+
+## 4. Stage 2 (Issue #128 follow-up judgments)
+
+Ratified in Issue #128 (structural advisor's judgments, Human support):
+
+- **Issuance, not only acquisition.** A record's issuer is shown by the signature of the key the
+  Human-signed `natural_path_declaration` names for its role, over the record's canonical body
+  (`record_signing_payload` = `canonical_json_bytes(observed_fields minus signature)`, the same
+  canonicalization the envelope's `observed_content_fingerprint` is taken over). The body binds the
+  record kind, runtime, launch path, run id and the declaration's id and generation. The key custody
+  the Kernel cannot verify -- that the launcher key signs only launch records of a registered launch
+  -- is a Human premise (`key_custody`), carried apart from what the Kernel verified.
+- **Placement (option 1, then A).** The Runtime layer Boots and resolves the committed records and
+  the chain history; the Evidence layer re-verifies everything it is handed and remains the only
+  level deriver. The generic request entry never yields E4. Reflow's re-derivation of an E4 record
+  goes through the Runtime handoff's reproduction mode (stage 2c).
+- **Time.** The admitted instant is the execution envelope's own `observed_at`; the Evidence
+  timestamp is fixed to it. A generation was in force at `t` by Human-signed instants and the chain's
+  order only (`in_force_at`); a boundary instant or an unresolvable history is held. A new
+  derivation requires the declarations to be current AND in force at `observed_at`; a reproduction
+  requires them to have been in force at `observed_at`.
+- **Key.** The Human key is the one the Binding the declaration names restores on a fresh Boot, so a
+  legitimate later key rotation does not change a reproduction.
+
+Stage 2 lands in three reviews: 2a (declaration chain, `in_force_at`, pure re-verification), 2b
+(Runtime handoff in new and reproduction modes, the E4 entry, `DERIVABLE_LEVELS`, sufficiency), 2c
+(Reflow's closure evaluation, persistence and terminal-reason resolver through the handoff).
+

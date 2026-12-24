@@ -195,6 +195,17 @@ def require_valid_boundary(boundary: Any) -> dict[str, Any]:
     return checked
 
 
+def validate_runtime_record(body: dict[str, Any], schema_name: str, *, context: str) -> None:
+    """Validate *body* against one canonical ``01_SCHEMA/runtime/`` schema, refusing as this
+    package's own error -- the one entry other Runtime modules use, so the Difference validator
+    keeps a single importer in this package (Issue #128 stage 2a, ``natural_path_declaration``)."""
+
+    try:
+        _validate_canonical_record(body, schema_name, base=RUNTIME_SCHEMA_BASE)
+    except DifferenceValidationError as error:
+        raise RuntimeRequirementError(f"{context} is not schema-valid: {error}") from error
+
+
 def require_valid_deployment_declaration(declaration: Any) -> dict[str, Any]:
     """Return *declaration* as a plain ``dict``, proved completely valid against the canonical
     ``runtime_deployment_declaration.schema.json`` (P15-R1-F6) -- a Store-resolved record is

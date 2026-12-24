@@ -503,6 +503,7 @@ The following responsibilities remain replaceable organs:
 | Local repository observer | Observe bounded repository facts | Authority or completion |
 | GitHub adapter | Project canonical records to Issues/PRs/checks and observe GitHub | Canonical identity or State |
 | Runtime adapter | Observe bounded deployed/runtime reality | Repository-derived runtime truth |
+| Natural path declaration（Issue #128 stage 2a） | Humanが署名した、起動主体と実行主体の組（各配備宣言の正確な世代、署名鍵、鍵の運用前提、鮮度）を、`runtime/natural_path_declaration.py`の単調な連鎖で登録する。時刻tに有効だった世代は、Humanの署名が覆う時刻と連鎖の順序だけで決める | Store の`committed_at`からの推定、呼び出し側が渡す鍵 |
 | Model adapter | Invoke a selected model within explicit input/authority | State、Authority、Evidence sufficiency |
 | CLI | Present and invoke existing routes | Kernel semantics |
 | URL read-only boot | Restore and project under read-only Authority | Change permission |

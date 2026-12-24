@@ -25,21 +25,22 @@ signs nothing and reads no clock.
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Mapping
+import hashlib
 from typing import Any
 
-from manosube_agent_civilization.binding.signature import (
-    SUPPORTED_SIGNATURE_ALGORITHM,
-    verify_ed25519_signature,
-)
 from manosube_agent_civilization.boot import boot_project
-from manosube_agent_civilization.difference.errors import DifferenceValidationError
-from manosube_agent_civilization.difference.validation import validate_record as _validate_canonical_record
 from manosube_agent_civilization.evidence import natural_path as _NP
 from manosube_agent_civilization.state.canonicalize import canonical_json_bytes
 
-from .engine import RUNTIME_SCHEMA_BASE, parse_utc_instant
+# The Ed25519 primitive and the canonical record validator are reached through this package's own
+# modules that already own those imports (deployment_declaration, engine), so the static import
+# boundary of this package keeps exactly one importer of each.
+from .deployment_declaration import (  # type: ignore[attr-defined]
+    SUPPORTED_SIGNATURE_ALGORITHM,
+    verify_ed25519_signature,
+)
+from .engine import parse_utc_instant, validate_runtime_record
 from .errors import RuntimeRequirementError
 from .transition_chain import (
     MonotonicChainSpec,
@@ -98,13 +99,13 @@ def require_valid_natural_path_declaration(declaration: Any) -> dict[str, Any]:
             f"natural_path_declaration must be an explicit mapping: {declaration!r}"
         )
     body = dict(declaration)
-    try:
-        _validate_canonical_record(body, NATURAL_PATH_DECLARATION_SCHEMA_NAME, base=RUNTIME_SCHEMA_BASE)
-    except DifferenceValidationError as error:
-        raise RuntimeRequirementError(
-            f"natural_path_declaration is not schema-valid: {error}"
-        ) from error
-    if body["launcher"]["deployment_declaration"]["id"] == body["runner"]["deployment_declaration"]["id"]:
+    validate_runtime_record(
+        body, NATURAL_PATH_DECLARATION_SCHEMA_NAME, context="natural_path_declaration"
+    )
+    if (
+        body["launcher"]["deployment_declaration"]["id"]
+        == body["runner"]["deployment_declaration"]["id"]
+    ):
         raise RuntimeRequirementError(
             "natural_path_declaration names one deployment as both launcher and runner -- a "
             "runner cannot launch itself into the natural path"
@@ -154,11 +155,15 @@ NATURAL_PATH_DECLARATION_CHAIN = MonotonicChainSpec(
 )
 
 
-def current_natural_path_declaration_id(current_state: Mapping[str, Any], chain_key: str) -> str | None:
+def current_natural_path_declaration_id(
+    current_state: Mapping[str, Any], chain_key: str
+) -> str | None:
     return current_chain_record_id(current_state, chain_key)
 
 
-def human_authority_signing_key_of(store: Any, project_id: str, declaration: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+def human_authority_signing_key_of(
+    store: Any, project_id: str, declaration: Mapping[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """Freshly Boot *project_id* through *declaration*'s own Project Binding and return
     ``(human_authority_ref, human_authority_signing_key)`` as that Boot restored them."""
 
@@ -193,8 +198,12 @@ def require_human_signed(store: Any, project_id: str, declaration: Mapping[str, 
             "natural_path_declaration carries no genuine Human Authority signature over its own "
             "adopted semantic fields, verified against the Boot-restored key"
         )
-    if not parse_utc_instant(str(declaration.get("valid_from")), "natural_path_declaration.valid_from") <= (
-        parse_utc_instant(str(declaration.get("valid_until")), "natural_path_declaration.valid_until")
+    if not parse_utc_instant(
+        str(declaration.get("valid_from")), "natural_path_declaration.valid_from"
+    ) <= (
+        parse_utc_instant(
+            str(declaration.get("valid_until")), "natural_path_declaration.valid_until"
+        )
     ):
         raise RuntimeRequirementError("natural_path_declaration own validity window is not ordered")
 
@@ -241,3 +250,93 @@ __all__ = [
     "require_valid_natural_path_declaration",
     "verify_natural_path_declaration_signature",
 ]
+
+
+# --------------------------------------------------------------------------------------------- #
+# Which generation was in force at an instant (Issue #128 stage 2a; structural judgment of the
+# history criterion). Only Human-signed instants decide it -- ``declared_at``, ``valid_from`` and
+# ``valid_until`` -- with the order the monotonic chain itself fixes (a successor always names, and
+# is signed over, its exact predecessor). The Store's ``committed_at`` is caller-supplied and is
+# never read for this question.
+# --------------------------------------------------------------------------------------------- #
+
+EFFECTIVE = "EFFECTIVE"
+NOT_EFFECTIVE = "NOT_EFFECTIVE"
+UNDETERMINED = "UNDETERMINED"
+
+
+def effective_at(
+    record: Mapping[str, Any], successor: Mapping[str, Any] | None, instant: str, *, context: str
+) -> tuple[str, str]:
+    """``(EFFECTIVE | NOT_EFFECTIVE | UNDETERMINED, reason)`` for *record* at *instant*, given its
+    committed *successor* in the chain (``None`` when it has none).
+
+    In force at ``t`` when ``max(valid_from, declared_at) <= t <= valid_until`` and either there is
+    no successor or ``t < successor.declared_at`` (a REVOKED successor ends it the same way). An
+    instant exactly on the successor's ``declared_at``, a successor declared before its own
+    predecessor, or any unreadable instant cannot be decided: UNDETERMINED (held, never guessed).
+    ``record`` must be ACTIVE to be in force at all."""
+
+    try:
+        t = parse_utc_instant(instant, f"{context}.instant")
+        declared = parse_utc_instant(str(record.get("declared_at")), f"{context}.declared_at")
+        start = max(
+            declared, parse_utc_instant(str(record.get("valid_from")), f"{context}.valid_from")
+        )
+        end = parse_utc_instant(str(record.get("valid_until")), f"{context}.valid_until")
+    except RuntimeRequirementError as error:
+        return UNDETERMINED, f"UNREADABLE_INSTANT: {error}"
+    if record.get("status") != "ACTIVE":
+        return NOT_EFFECTIVE, "NOT_ACTIVE"
+    if not start <= t <= end:
+        return NOT_EFFECTIVE, "OUTSIDE_ITS_OWN_WINDOW"
+    if successor is None:
+        return EFFECTIVE, "NO_SUCCESSOR"
+    try:
+        succeeded = parse_utc_instant(
+            str(successor.get("declared_at")), f"{context}.successor.declared_at"
+        )
+    except RuntimeRequirementError as error:
+        return UNDETERMINED, f"UNREADABLE_SUCCESSOR_INSTANT: {error}"
+    if succeeded < declared:
+        return UNDETERMINED, "SUCCESSOR_DECLARED_BEFORE_ITS_PREDECESSOR"
+    if t == succeeded:
+        return UNDETERMINED, "INSTANT_ON_THE_SUCCESSION_BOUNDARY"
+    return (EFFECTIVE, "BEFORE_ITS_SUCCESSOR") if t < succeeded else (NOT_EFFECTIVE, "SUCCEEDED")
+
+
+def committed_successor(
+    store: Any, project_id: str, record_kind: str, id_field: str, record: Mapping[str, Any]
+) -> tuple[str, Mapping[str, Any] | None]:
+    """``(FOUND | NONE | UNDETERMINED, successor)``: the one committed record of *record_kind*
+    whose signed ``predecessor_ref`` names *record*. Two such records (a fork the chain's CAS should
+    have prevented) or an unreadable record is UNDETERMINED, never a guess."""
+
+    own_id = record.get(id_field)
+    found: list[Mapping[str, Any]] = []
+    for rid in store.list_committed_record_ids(project_id, record_kind):
+        other = store.resolve_record(project_id, record_kind, rid)
+        if not isinstance(other, Mapping):
+            return UNDETERMINED, None
+        pred = other.get("predecessor_ref")
+        if isinstance(pred, Mapping) and pred.get("id") == own_id:
+            found.append(other)
+    if len(found) > 1:
+        return UNDETERMINED, None
+    return ("FOUND", found[0]) if found else ("NONE", None)
+
+
+def in_force_at(
+    store: Any,
+    project_id: str,
+    record_kind: str,
+    id_field: str,
+    record: Mapping[str, Any],
+    instant: str,
+) -> tuple[str, str]:
+    """Whether the committed *record* of a monotonic chain was in force at *instant*."""
+
+    state, successor = committed_successor(store, project_id, record_kind, id_field, record)
+    if state == UNDETERMINED:
+        return UNDETERMINED, "SUCCESSOR_HISTORY_UNDETERMINED"
+    return effective_at(record, successor, instant, context=record_kind)
