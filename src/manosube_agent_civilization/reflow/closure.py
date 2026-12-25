@@ -42,37 +42,17 @@ of it.
   module supports ``required_observation_scope = null`` only; a non-null Policy fails G9
   closed (``result`` maps to ``BLOCKED``) rather than being silently evaluated by a second
   scope-resolution mechanism this module does not own.
-* G19's live Git commit/tree provenance binding -- resolving
-  ``APPLICABLE_V0_1_MANDATORY_INVARIANTS`` against the exact
-  ``kernel_source_ref_evaluated.commit_sha``/``tree_sha`` a candidate was actually evaluated
-  against, by reading an arbitrary commit's tree at evaluation time -- is not implemented
-  here, for the same "engine reads no filesystem/live Git" reason named throughout this
-  vertical. What *is* claimed in full, via :mod:`.invariant_registry` (R2-G19): the parsed
-  v0.1 mandatory Invariant **id** union (every ``ID`` the ``# 16. v0.1 Mandatory Gate``
-  fenced block declares, minus the one Policy-excluded post-Reflow id P-003), *and* each
-  mandatory id's own per-invariant ``invariant_definition_sha256`` -- recomputed from its
-  own ``## <ID> — <NAME>`` definition block in ``KERNEL_INVARIANTS.md`` sections 4-15, by
-  the same normalize-then-SHA-256 profile section 16's own digest already uses -- both
-  pinned and drift-tested against the live document the same way
-  :mod:`manosube_agent_civilization.evidence.levels` pins the Evidence Level scale. G19's
-  expected set is this full ``(kind, id, invariant_definition_sha256)`` union, additively
-  merged with whatever Policy ``required_invariants`` also declares, so an empty Policy set
-  can no longer reach G19 ``PASS`` vacuously, and a fabricated digest on a mandatory-id
-  binding no longer passes by mere presence. A Policy that separately (and redundantly)
-  names a mandatory id with a *conflicting* digest is a same-ID definition conflict and
-  fails G19 closed rather than silently picking a side. The un-implemented Git-provenance
-  sub-system named above is the only remaining gap: this module cannot prove a binding's
-  digest was computed against the *specific* commit/tree ``kernel_source_ref_evaluated``
-  names, only that it equals the one pinned, currently-deployed registry's own digest.
-  A binding's own ``binding_id`` is verified against its content-addressed derivation too
-  (:func:`.invariant_registry.candidate_invariant_evaluation_binding_id` --
-  ``MANOSUBE-CANDIDATE-EVALUATION-BINDING-SHA256-0.1``): a caller cannot reuse or fabricate
-  a ``binding_id`` inconsistent with the binding's own closed fields. The registry's own
-  identity fields (``registry_digest``/``registry_semantic_fingerprint``/``registry_id``)
-  are exposed by :mod:`.invariant_registry` but have no field on
-  ``candidate_invariant_evaluation_binding`` to bind against today, so G19 does not check
-  a binding against them directly -- what it does check, the exact per-invariant definition
-  digest, is the value the registry itself is built from.
+* G19 checks the mandatory per-invariant definition digests from
+  :mod:`.invariant_registry`, additively with Policy requirements, and verifies each
+  binding's content-addressed identity and exact after-state candidate. When candidate
+  Invariant bindings exist, both ``kernel_source_ref`` and ``kernel_source_witness`` are
+  mandatory. :func:`.git_witness.verify_kernel_source_witness` verifies the immutable
+  commit/tree/path/blob chain against the declared commit/tree and the pinned
+  ``KERNEL_INVARIANTS_BLOB_SHA`` at ``KERNEL_INVARIANTS_PATH``. Missing or mismatched
+  provenance fails G19 closed. This is implemented pure verification of supplied Git
+  object bytes, not filesystem access, a live Git lookup, or authentication of a remote
+  repository's ownership. It does not prove arbitrary candidate behavior merely because
+  the source witness is valid; the candidate's Invariant evaluation is checked separately.
 * G21's mandatory X-003 completion Claim is claimed in full, as before: its identity is a
   closed-form constant fixed by the Policy text, computed once as
   :data:`MANDATORY_X003_CLAIM_REF`, and is always a member of G21's expected set regardless

@@ -40,6 +40,11 @@ Suppose executor A records “the tests passed” and executor B reads that stat
 
 ### 2.2 Materials and evidence
 
+Current-code clarification (2026-12-25): this report retains the fixed analysis below.
+See [current implementation notes](CURRENT_IMPLEMENTATION_NOTES.md) for G19's implemented
+immutable Git object witness verification and remaining differences; no historical result
+or acceptance claim is changed by that addendum.
+
 Code and existing comparison material are fixed to main commit `c8f7cecd13e32133e183df8b2131859c524207b1` [16][16]–[19][19]. Executor-selection cases are treated separately using PR #104, PR #107 and Issue #106 [20][20], [21][21]. PR #107 acceptance, merge and after-state confirmation occurred after the fixed code commit and are not conflated with facts present in that version. Web materials and development records were checked on October 7, 2026.
 
 We distinguish design descriptions, static code inspection, author-reported tests and executions, retained execution material and independent external revalidation. This is not a simple ranking of evidence strength; it clarifies which inferences are possible. Static inspection can establish the existence of a rule, but not enforcement on every real path. An execution report establishes results in its environment; generalization to other environments needs further evidence.

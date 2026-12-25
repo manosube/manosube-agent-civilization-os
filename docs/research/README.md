@@ -1,5 +1,9 @@
 # MANOSUBEの統治状態の連続性に関する設計と公開証拠
 
+本文のコード分析は固定版 `c8f7cecd13e32133e183df8b2131859c524207b1` が対象です。
+現行実装のG19検証と残存Differenceは[別記](CURRENT_IMPLEMENTATION_NOTES.md)を参照してください。
+追記によって過去の測定・受入範囲は変わりません。
+
 AIエージェントが交代しても、目的、権限、完了の根拠、未解決事項を次の判断へ接続できるか。本稿は、この問題をMANOSUBE Agent Civilization OSの設計と公開開発記録から検討する、公開議論用の設計・経験報告である。
 
 [日本語本文](MANOSUBE_governance_continuity_ja.md)では、四つの不変条件、先行技術との重なり、実装と強制の境界、既存証拠、次の比較評価を説明する。[検証対象と版情報](publication_sources.json)から主要な固定参照を確認できる。
