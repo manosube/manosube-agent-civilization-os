@@ -216,6 +216,38 @@ def test_adapter_presents_the_boot_observation_points(
     assert projection["unresolved"]["difference_content_observed"] is False
 
 
+def test_adapter_restores_the_same_state_from_different_working_directories(
+    tmp_path: Path, manosube_bin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A sibling checkout and Store below the same parent reproduces the original
+    # false refusal. All CLI inputs remain absolute and unchanged across processes.
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / ".git").mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    store_root, project_id, binding_id = _initialized_store(
+        tmp_path, manosube_bin, PUBLIC_GENESIS_MANIFEST
+    )
+    before = _canonical_indicators(store_root, project_id)
+    observed = []
+    for cwd in (REPOSITORY_ROOT, checkout, tmp_path, elsewhere):
+        monkeypatch.chdir(cwd)
+        completed = _run_adapter(
+            manosube_bin=str(manosube_bin),
+            store_root=str(store_root),
+            project_id=project_id,
+            project_binding_id=binding_id,
+        )
+        assert completed.returncode == 0, completed.stderr
+        observed.append(json.loads(completed.stdout)["observation_points"])
+    assert all(points == observed[0] for points in observed)
+    after = _canonical_indicators(store_root, project_id)
+    for key in ("state_revision", "semantic_fingerprint", "state_transition_lines"):
+        assert after[key] == before[key]
+    assert after["coordination_ledger_lines"] > before["coordination_ledger_lines"]
+
+
 def test_adapter_agrees_with_a_direct_cli_call_on_every_observation_point(
     tmp_path: Path, manosube_bin: Path
 ) -> None:

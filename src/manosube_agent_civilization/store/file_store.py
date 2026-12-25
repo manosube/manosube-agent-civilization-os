@@ -106,13 +106,26 @@ class FileStateStore:
             raise BoundaryError(
                 "FileStateStore requires POSIX flock and directory fsync; use Linux or WSL"
             )
+        if root.is_symlink():
+            raise BoundaryError("symlink backend root is prohibited")
         self.root = root.resolve()
         self.schema_root = schema_root.resolve()
-        if self.root == Path.cwd().resolve() or self.root.is_relative_to(Path.cwd().resolve()):
+        # The backend's location, not the caller's working directory, determines this
+        # boundary. A .git file also marks linked worktrees and submodule checkouts.
+        # The schema layout protects MANOSUBE source archives without Git metadata.
+        schema_repository = self.schema_root.parent
+        in_schema_repository = (
+            self.schema_root.name == "01_SCHEMA"
+            and (schema_repository / "00_KERNEL").is_dir()
+            and self.root.is_relative_to(schema_repository)
+        )
+        in_git_worktree = any(
+            (ancestor / ".git").exists() or (ancestor / ".git").is_symlink()
+            for ancestor in (self.root, *self.root.parents)
+        )
+        if in_schema_repository or in_git_worktree:
             raise BoundaryError("backend root must be outside the repository working tree")
         self.root.mkdir(parents=True, exist_ok=True)
-        if self.root.is_symlink():
-            raise BoundaryError("symlink backend root is prohibited")
 
     def _project(self, project_id: str) -> Path:
         if not project_id or "/" in project_id or ".." in project_id:

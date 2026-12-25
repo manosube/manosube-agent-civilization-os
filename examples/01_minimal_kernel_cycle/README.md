@@ -34,3 +34,19 @@ The controlled cycle needs a fresh Store directory and refuses to overwrite an i
 Store. The `init` command preserves Binding's idempotent behavior for an identical genesis
 manifest and rejects conflicts. Preserve the output and your environment/version when
 reporting a reproduction to Issue #100. A failed run is useful evidence too.
+
+## Store location and working directory
+
+Keep the Store outside Git working trees, including the project being observed. A `.git`
+directory or file (linked worktree/submodule) marks that boundary. The MANOSUBE source
+layout (`01_SCHEMA` beside `00_KERNEL`) also protects source archives without Git metadata.
+The backend's resolved location determines admission; launching from its parent does not
+make an external Store internal. A direct symlink backend root is refused, and symlinked
+parents are resolved before checking the boundary.
+
+The commands above deliberately start at the repository root because `$PWD/01_SCHEMA`,
+the manifest and the example script are relative to that directory. To use `boot` or the
+Resume adapter from another directory, keep the executable, Store and schema paths
+absolute and unchanged, together with the same project and Binding IDs. Relative paths
+still mean paths relative to the caller's working directory. `boot` can append work-time
+coordination records while leaving the canonical revision and fingerprint unchanged.

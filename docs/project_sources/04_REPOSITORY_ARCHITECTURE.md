@@ -2,6 +2,30 @@
 
 ## Repository Architecture — As-built and Target
 
+### Proposed external reproduction correction — Issue #134 (2026-12-25)
+
+Against main `4870f3294a419d6fbf15d9159cd6a6e1a5f355ee`,
+`store/file_store.py` replaces its cwd-based backend exclusion with a check on the
+resolved backend path: Git working-tree markers (`.git` directory or file) in its
+ancestry, plus the supplied MANOSUBE schema/source layout for archives without Git
+metadata. A backend inside a working tree remains prohibited even when launched elsewhere;
+an external backend below the caller's cwd is admitted. Direct symlink roots are refused
+before resolution; parent symlinks are resolved before placement checks. No shell/Git
+process, new canonical owner, schema change or state migration is introduced. This is
+placement validation, not a new sandbox against concurrent host filesystem mutation.
+
+`reflow/closure.py` changes only its stale G19 module explanation: the existing pure
+immutable commit/tree/path/blob witness verification is implemented and remains required
+for candidate Invariant bindings. The fixed-version research report retains its original
+analysis scope, with a separate current-implementation addendum. No historical measurement
+or Human acceptance is upgraded.
+
+Issue #128 / PR #132 remains the owner of E4 reproduction through Reflow and persistence.
+This work changes neither that behavior nor its acceptance criteria. The shared files are
+limited to this architecture section and G19's docstring, separate from #132's code hunks;
+integration must be checked against the exact PR head before merge. Test success here is
+not independent external adoption, E5/E6, production qualification, or directory acceptance.
+
 ### Proposed architecture delta for external evaluation (2026-10-09)
 
 Relative to `dd79f7e20b2835e8b709548fe15fb3d4d832d013`, the CLI adds an explicit manifest
