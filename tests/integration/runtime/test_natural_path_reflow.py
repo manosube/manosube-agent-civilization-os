@@ -367,3 +367,94 @@ def test_the_public_committer_never_commits_a_transition_resting_on_e4(world: di
             **common,
         )
     assert world["store"].load_current(PROJECT_ID) == current
+
+
+def test_a_stored_evaluation_resting_on_e4_is_refused_by_reference_too(
+    world: dict[str, Any],
+) -> None:
+    """The same evaluation is judged the same whether it is inline or named from the Store."""
+
+    request, first = _first_derivation(world)
+    result = _reflow(world, _closure_request(world, request, first))
+    current = world["store"].load_current(PROJECT_ID)
+    common = {
+        "project_id": PROJECT_ID,
+        "before_project_state": current,
+        "next_semantic_state": current["semantic_state"],
+        "reflow_instant": "2026-08-30T13:00:00Z",
+        "records": None,
+    }
+    evaluation = result["evaluation"]
+    # the stored evaluation named by reference -- refused exactly as the inline body is
+    with pytest.raises(ReflowValidationError, match="committed only by the canonical Reflow"):
+        commit_reflow(
+            world["store"],
+            transaction_id="TX-BYREF-0001",
+            evidence_refs=[{"kind": "closure_evaluation", "id": evaluation["closure_evaluation_id"]}],
+            **common,
+        )
+    # nested: an inline record whose only E4 reach is a stored evaluation it names
+    nested = {"note": {"rests_on": {"kind": "closure_evaluation", "id": evaluation["closure_evaluation_id"]}}}
+    with pytest.raises(ReflowValidationError, match="committed only by the canonical Reflow"):
+        commit_reflow(
+            world["store"],
+            transaction_id="TX-BYREF-0009",
+            evidence_refs=[],
+            **{**common, "records": [("closure_evaluation", "CLOSURE-EVAL-NESTED", nested)]},
+        )
+    assert world["store"].load_current(PROJECT_ID) == current
+
+
+def test_a_closure_resting_on_e4_can_still_be_reopened(world: dict[str, Any]) -> None:
+    """A REOPENED event names the evaluation it overturns without resting on it."""
+
+    from manosube_agent_civilization.reflow.route import reopen
+
+    request, first = _first_derivation(world)
+    closure_request = _closure_request(world, request, first)
+    closed = _reflow(world, closure_request)
+    contradiction = next(
+        ref for ref in closed["event"]["evidence_refs"] if ref["id"] != first["evidence_id"]
+    )
+    reopened = reopen(
+        world["store"],
+        project_id=PROJECT_ID,
+        difference=closure_request["difference"],
+        trigger="MATERIAL_CONTRADICTION",
+        previous_event_id=closed["event"]["difference_event_id"],
+        event_revision=2,
+        next_observation_ref={"kind": "next_observation_request", "id": "OBS-REQ-" + "9" * 64},
+        observation_refs=[],
+        contradiction_evidence_refs=[contradiction],
+        contradiction_refs=[{"kind": "material_contradiction", "id": "CONTRA-" + "5" * 64}],
+        reflow_instant="2026-08-30T14:00:00Z",
+    )
+    assert reopened["decision"]["to_status"] == "REOPENED"
+
+
+def test_a_reopen_resting_on_e4_as_its_contradiction_is_refused(world: dict[str, Any]) -> None:
+    """Only the overturned evaluation is left unfollowed -- E4 named as contradiction is not."""
+
+    from manosube_agent_civilization.reflow.route import reopen
+
+    request, first = _first_derivation(world)
+    closure_request = _closure_request(world, request, first)
+    closed = _reflow(world, closure_request)
+    before = world["store"].load_current(PROJECT_ID)
+    with pytest.raises(ReflowValidationError, match="refused in a reopen"):
+        reopen(
+            world["store"],
+            project_id=PROJECT_ID,
+            difference=closure_request["difference"],
+            trigger="MATERIAL_CONTRADICTION",
+            previous_event_id=closed["event"]["difference_event_id"],
+            event_revision=2,
+            next_observation_ref={"kind": "next_observation_request", "id": "OBS-REQ-" + "9" * 64},
+            observation_refs=[],
+            contradiction_evidence_refs=[
+                {"kind": "observation_evidence", "id": first["evidence_id"]}
+            ],
+            contradiction_refs=[{"kind": "material_contradiction", "id": "CONTRA-" + "5" * 64}],
+            reflow_instant="2026-08-30T14:00:00Z",
+        )
+    assert world["store"].load_current(PROJECT_ID) == before

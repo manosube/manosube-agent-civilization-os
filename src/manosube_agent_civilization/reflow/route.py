@@ -106,7 +106,7 @@ from manosube_agent_civilization.observation.source_snapshot import resolve_sour
 from .bookkeeping import apply_reflow_bookkeeping
 from .claims import resolve_claim_binding
 from .closure import REQUEST_KEYS, _evaluate_closure, _natural_path_evidence_requests
-from .commit import _commit_reproduced_reflow, commit_reflow
+from .commit import _commit_reopen, _commit_reproduced_reflow, commit_reflow
 from .engine import decide_transition
 from .errors import ReflowValidationError, StaleReflowError
 from .git_witness import build_kernel_source_witness_record, verify_kernel_source_witness
@@ -1945,8 +1945,11 @@ def reopen(
         {(kind, record_id): body for kind, record_id, body in records},
     )
 
-    committed_state, committed_ref = commit_reflow(
+    # Issue #128 stage 2c: the REOPENED event names the Closure Evaluation it overturns (which may
+    # rest on natural-path Evidence) without resting on it -- the reopen's own committer.
+    committed_state, committed_ref = _commit_reopen(
         store,
+        overturned_closure_evaluation_id=old_closure_evaluation["closure_evaluation_id"],
         project_id=project_id,
         before_project_state=before_project_state,
         next_semantic_state=next_semantic_state,

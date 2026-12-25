@@ -39,6 +39,7 @@ def test_only_the_canonical_reflow_builds_reproductions() -> None:
 def test_only_the_canonical_reflow_calls_the_internal_evaluation_and_committer() -> None:
     assert _callers("_evaluate_closure") == {"reflow/closure.py", "reflow/route.py"}
     assert _callers("_commit_reproduced_reflow") == {"reflow/route.py"}
+    assert _callers("_commit_reopen") == {"reflow/route.py"}
     assert _callers("_evaluate_sufficiency") == {
         "evidence/sufficiency.py",
         "reflow/closure.py",

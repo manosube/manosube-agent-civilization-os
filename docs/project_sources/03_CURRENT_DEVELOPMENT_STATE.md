@@ -9835,7 +9835,7 @@ Issue #128（proposed, stage 2c）：ReflowがE4を作り直す経路を、Runti
 - `reflow()`は、要求に含まれる自然経路の要求をすべてhandoffのREPRODUCEで作り直し、`_NaturalPathReproductions`に入れる。各記録は、元の要求（内容アドレス、E4、Change-Freeの位置、時刻、実行記録、Difference）に結び付けて確かめる。合わなければ保留にする。
 - 作り直した記録は、内部の評価経路（`_evaluate_closure`・`_evaluate_sufficiency`・`_resolve_terminal_reason_evidence`）にだけ渡す。公開の要求の欄にも、公開関数の引数にも載せない。
 - コミット直前の確認でもhandoffで作り直し、同じ記録であることを要求する。閉鎖評価・終端理由・永続化のすべてで、Evidence IDと時刻は最初の導出と同じになる。
-- 公開の`commit_reflow`は、E4を永続化する遷移も、E4を参照する遷移も拒否する。E4を含む遷移は`_commit_reproduced_reflow`だけがコミットし、その周期に作り直した記録だけを認める。呼び出し元は静的試験で固定した。
+- 公開の`commit_reflow`は、E4を永続化する遷移も、E4に依拠する遷移も拒否する。依拠は、記録やStateの`evidence_refs`が直接E4を指す場合に加え、それが指す評価（閉鎖評価、Sufficiencyの結果）を通じてE4に届く場合も含む。評価はStoreまで辿るので、同じ評価を本体で渡しても参照で渡しても同じ判定になる。E4を含む遷移は`_commit_reproduced_reflow`だけがコミットし、その周期に作り直した記録だけを認める。再オープンは`_commit_reopen`でコミットし、REOPENEDイベントが覆す閉鎖評価1件だけを辿らない。呼び出し元は静的試験で固定した。
 - 実行結果が`SUCCEEDED`でない自然経路のE4は、終端理由にはなれるが、閉鎖の根拠にはならない（G8が`NATURAL_RUN_DID_NOT_SUCCEED`で失敗する）。
 - Reference Closureの登録表で、`verification_result_provenance.target_refs`に`project_binding`を認めた。これはRuntime handoff自身の閉じた対象（Issue #64）で、これがないとRuntime経由のEvidenceをReflowが永続化できない。
 

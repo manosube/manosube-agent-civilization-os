@@ -122,10 +122,13 @@ reaches an internal evaluation path -- never a public request field, never a pub
   `_resolve_terminal_reason_evidence`) read only those reproductions. The atomic preflight
   re-derives through the handoff once more and requires the identical records; persistence admits
   those records. Every path therefore yields the Evidence ID and instant the handoff first derived.
-- The public `commit_reflow` refuses a transition that persists natural-path Evidence or names it
-  (in a record or in the State's `evidence_refs`, from the batch or from the Store). The canonical
-  Reflow commits such a transition through `_commit_reproduced_reflow`, which admits only the records
-  it re-derived in this cycle. Static contract tests hold every one of these call sites.
+- The public `commit_reflow` refuses a transition that persists natural-path Evidence or rests on it:
+  named in a record or in the State's `evidence_refs`, directly or through an evaluation (Closure
+  Evaluation, Sufficiency result) it names -- followed into the Store, so an evaluation is judged
+  the same inline or by reference. The canonical Reflow commits such a transition through
+  `_commit_reproduced_reflow`, which admits only the records it re-derived in this cycle. The
+  canonical reopen commits through `_commit_reopen`, which leaves unfollowed only the one Closure
+  Evaluation its REOPENED event overturns. Static contract tests hold every one of these call sites.
 - NATURAL PATH RAN != RESULT MET THE REQUIRED CLAIMS: a natural run whose result is not `SUCCEEDED`
   is still E4 and may stand as a terminal reason, but G8 fails a closure that rests on it
   (`NATURAL_RUN_DID_NOT_SUCCEED`). No claim-level "success required" exists yet, so every closure
