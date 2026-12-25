@@ -190,7 +190,9 @@ def test_change_correspondence_is_a_separate_question() -> None:
 
 def test_stage_one_is_not_a_deriver_and_moves_no_level() -> None:
     """Exactly one deriver remains; this stage names no level and leaves DERIVABLE_LEVELS as it was."""
-    assert frozenset({"E0", "E1"}) == DERIVABLE_LEVELS
+    # stage 2b made E4 derivable -- only through the Runtime handoff and derive_evidence's anchor;
+    # this module still names no level of its own
+    assert frozenset({"E0", "E1", "E4"}) == DERIVABLE_LEVELS
     source = NP.__file__
     with open(source, encoding="utf-8") as fh:
         text = fh.read()

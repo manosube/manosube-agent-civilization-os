@@ -114,32 +114,16 @@ def _construct_provenance(envelope: Mapping[str, Any], project_id: str) -> dict[
     return provenance
 
 
-def route_runtime_observation_to_evidence(
+def _prepared_verification_request(
     store: Any,
     receipt: RuntimeObservationReceipt,
     project_id: str,
     evidence_request: Mapping[str, Any],
-) -> dict[str, Any]:
-    """Hand *receipt* off to the existing Evidence owner and return the one canonical Evidence
-    record it derives from *evidence_request*.
-
-    *evidence_request* must already be a real, Change-free,
-    ``verification_observation_request``-grounded Evidence request. This function fabricates
-    none of that; it only constructs and injects ``verification_result_provenance``, and
-    re-verifies the derived record actually carries exactly that provenance before returning
-    it.
-
-    **Independent Store resolution, never a trusted receipt.** Resolving only the real,
-    committed Envelope this receipt claims (never trusting *receipt* itself, which remains a
-    publicly constructible dataclass) proves what was genuinely observed and committed --
-    exactly the discipline Projection's own Structural Review Round 2/3 already established
-    (``projection/receipt_handoff.py``'s own module docstring), adapted here to require every
-    one of *receipt*'s own fields to equal the resolved Envelope's own real content instead of
-    a fresh re-observation (see this module's own docstring for why).
-
-    Every :class:`~manosube_agent_civilization.evidence.errors.EvidenceError` the existing
-    owner itself raises propagates unchanged.
-    """
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Everything :func:`route_runtime_observation_to_evidence` establishes before it hands the
+    request to the Evidence owner -- the Store-resolved Envelope and the constructed
+    ``verification_result_provenance`` -- shared with the natural-path handoff (Issue #128
+    stage 2b), which hands the same request to the Evidence owner's natural-path route instead."""
 
     if not isinstance(receipt, RuntimeObservationReceipt):
         raise RuntimeRequirementError(
@@ -246,8 +230,12 @@ def route_runtime_observation_to_evidence(
     provenance = _construct_provenance(envelope, project_id)
     request = dict(evidence_request)
     request["verification_result_provenance"] = provenance
+    return request, provenance
 
-    evidence = derive_evidence(request)
+
+def _confirm_derived(
+    evidence: Mapping[str, Any], provenance: Mapping[str, Any], project_id: str
+) -> None:
 
     if evidence["verification_result_provenance"] != provenance:
         raise RuntimeRequirementError(
@@ -261,6 +249,38 @@ def route_runtime_observation_to_evidence(
             f"{evidence['target']['project_id']!r} != {project_id!r}"
         )
 
+
+def route_runtime_observation_to_evidence(
+    store: Any,
+    receipt: RuntimeObservationReceipt,
+    project_id: str,
+    evidence_request: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Hand *receipt* off to the existing Evidence owner and return the one canonical Evidence
+    record it derives from *evidence_request*.
+
+    *evidence_request* must already be a real, Change-free,
+    ``verification_observation_request``-grounded Evidence request. This function fabricates
+    none of that; it only constructs and injects ``verification_result_provenance``, and
+    re-verifies the derived record actually carries exactly that provenance before returning
+    it.
+
+    **Independent Store resolution, never a trusted receipt.** Resolving only the real,
+    committed Envelope this receipt claims (never trusting *receipt* itself, which remains a
+    publicly constructible dataclass) proves what was genuinely observed and committed --
+    exactly the discipline Projection's own Structural Review Round 2/3 already established
+    (``projection/receipt_handoff.py``'s own module docstring), adapted here to require every
+    one of *receipt*'s own fields to equal the resolved Envelope's own real content instead of
+    a fresh re-observation (see this module's own docstring for why).
+
+    Every :class:`~manosube_agent_civilization.evidence.errors.EvidenceError` the existing
+    owner itself raises propagates unchanged.
+    """
+    request, provenance = _prepared_verification_request(
+        store, receipt, project_id, evidence_request
+    )
+    evidence = derive_evidence(request)
+    _confirm_derived(evidence, provenance, project_id)
     return evidence
 
 

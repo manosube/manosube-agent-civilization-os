@@ -69,10 +69,15 @@ COMPLETION_SEMANTICS_BLOB_SHA = "d377a3c8a73e556b3c52c0c79a54e7b2dbd34abb"
 #:
 #: This is the reasoning that produced Q2-A for E4-E6, applied where the evidence actually
 #: runs out rather than where it was first noticed.
-DERIVABLE_LEVELS: frozenset[str] = frozenset({"E0", "E1"})
+#:
+#: ``E4 自然経路実行`` is derivable since Issue #128 stage 2b (ADR-0033): only through the Runtime
+#: natural-path handoff, which hands :func:`~.engine.derive_evidence` a Store-resolved grounding
+#: and a Boot-restored anchor that the Evidence layer re-verifies in full
+#: (:func:`~.natural_path.verify_natural_path_grounding`). The generic request entry never yields it.
+DERIVABLE_LEVELS: frozenset[str] = frozenset({"E0", "E1", "E4"})
 
 #: The levels the vocabulary keeps and this phase refuses to mint.
-UNDERIVABLE_LEVELS: tuple[str, ...] = ("E2", "E3", "E4", "E5", "E6")
+UNDERIVABLE_LEVELS: tuple[str, ...] = ("E2", "E3", "E5", "E6")
 
 #: Why each is unreachable, so a refusal says what would have to exist rather than only that
 #: something does not.
@@ -81,7 +86,6 @@ UNDERIVABLE_REASONS: dict[str, str] = {
     "observation_method.schema.json pins procedure_kind to CANONICAL_OBSERVER",
     "E3": "no canonical record distinguishes an integration test from any other observation: "
     "observation_method.schema.json pins procedure_kind to CANONICAL_OBSERVER",
-    "E4": "v0.1 has no natural-path execution record and the Kernel defines no predicate for one",
     "E5": "v0.1 has no Runtime",
     "E6": "v0.1 has no independent verifier: CLOSURE_POLICY.md pins "
     "independent_verification_required to false and verification_independence_ref to null",

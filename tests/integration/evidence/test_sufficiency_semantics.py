@@ -154,7 +154,9 @@ def test_a_floor_at_or_below_the_evidence_is_met() -> None:
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("floor", ["E2", "E3", "E4", "E5", "E6"])
+# E4 is reachable since Issue #128 stage 2b: an E4 floor is decided on the level of the Evidence
+# offered (below it: EVIDENCE_LEVEL_BELOW_MINIMUM), no longer held as unreachable.
+@pytest.mark.parametrize("floor", ["E2", "E3", "E5", "E6"])
 def test_an_underivable_floor_is_held_as_insufficient_rather_than_lowered(floor: str) -> None:
     evaluation = _evaluate(minimum_evidence_level=floor)
     assert evaluation["evidence_sufficiency_result"]["result"] == "INSUFFICIENT"
@@ -347,3 +349,12 @@ def test_every_code_the_evaluator_emits_is_a_declared_reason_code() -> None:
     assert emitted <= set(REASON_CODES)
     # The control: a run that emitted nothing would satisfy the subset check trivially.
     assert len(emitted) >= 8
+
+
+def test_an_e4_floor_is_reachable_and_decided_on_the_evidence_offered() -> None:
+    """Issue #128 stage 2b: E1 Evidence against an E4 floor is below the minimum -- a verdict on the
+    Evidence, not a gap in the Kernel."""
+    evaluation = _evaluate(minimum_evidence_level="E4")
+    assert evaluation["evidence_sufficiency_result"]["result"] == "INSUFFICIENT"
+    assert "EVIDENCE_LEVEL_UNREACHABLE_IN_PHASE_6" not in evaluation["reason_codes"]
+    assert "EVIDENCE_LEVEL_BELOW_MINIMUM" in evaluation["reason_codes"]
