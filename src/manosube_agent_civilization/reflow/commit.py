@@ -211,6 +211,7 @@ def _natural_path_evidence_named(
         kind, record_id = key
         if kind == "closure_evaluation" and record_id == overturned_closure_evaluation_id:
             continue
+        body: Any
         if key in batch:
             body = batch[key]
         else:
