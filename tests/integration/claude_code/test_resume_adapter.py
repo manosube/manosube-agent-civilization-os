@@ -38,11 +38,13 @@ interactive Claude Code installation, which stays unobserved until a Human perfo
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 from typing import Any
@@ -698,6 +700,83 @@ PLUGIN_MANIFEST = (
     REPOSITORY_ROOT / "integrations" / "claude-code" / ".claude-plugin" / "plugin.json"
 )
 PLUGIN_README = REPOSITORY_ROOT / "integrations" / "claude-code" / "README.md"
+
+
+MARKETPLACE_MANIFEST = REPOSITORY_ROOT / ".claude-plugin" / "marketplace.json"
+PLUGIN_ICON = (
+    REPOSITORY_ROOT / "integrations" / "claude-code" / ".claude-plugin" / "icon.png"
+)
+
+
+def test_the_listing_fields_are_set_and_agree_across_the_manifests() -> None:
+    """Issue #126: the directory reads the listing from plugin.json and the README.
+
+    The public display name, the short description and the icon are therefore part of
+    the distribution, not something typed into the portal. `name` stays `manosube`
+    because the skill's command prefix comes from it, while `displayName` carries the
+    public name -- the manifest reference states that displayName is shown in place of
+    name and is not used for namespacing.
+    """
+    manifest = json.loads(PLUGIN_MANIFEST.read_text(encoding="utf-8"))
+    marketplace = json.loads(MARKETPLACE_MANIFEST.read_text(encoding="utf-8"))
+    entry = marketplace["plugins"][0]
+
+    assert manifest["name"] == "manosube", "the skill prefix /manosube:resume depends on it"
+    assert manifest["displayName"] == "MANOSUBE Agent Civilization OS"
+    # Issue #126 requires the listing's own description to carry the positioning term.
+    assert "AIエージェント自然循環統治カーネル" in manifest["description"]
+    # A marketplace entry's displayName wins for a marketplace install, so it must agree.
+    assert entry["name"] == manifest["name"], "the entry name is the install id"
+    assert entry["displayName"] == manifest["displayName"]
+    assert entry["description"] == manifest["description"]
+    assert entry["version"] == manifest["version"]
+
+
+#: The icon SHUKOU adopted for the directory listing, pinned by content digest in
+#: ADOPT-126-DIRECTORY-LISTING-0.3.0 (Issue #126 comment 8062095803). The listing icon
+#: is read once, when the plugin is first saved or submitted, so the artifact that goes
+#: in must be the one that was approved -- not merely an icon of the right shape.
+ADOPTED_ICON_SHA256 = "c6da1b4992fea7871d6ebb78243ac8fd042a6d44739ae095935c475529ef71c8"
+
+
+def test_the_plugin_ships_a_listing_icon_within_the_directory_limits() -> None:
+    """The icon is read once, when the plugin is first saved or submitted."""
+    assert PLUGIN_ICON.is_file(), "the directory listing has no icon to read"
+    header = PLUGIN_ICON.read_bytes()[:24]
+    assert header[:8] == b"\x89PNG\r\n\x1a\n", "the icon must be a PNG; SVG and WebP are refused"
+    width, height = struct.unpack(">II", header[16:24])
+    assert width == height, f"the icon must be square, got {width}x{height}"
+    assert 512 <= width <= 2048, f"the icon must be 512-2048 px on each side, got {width}"
+    assert PLUGIN_ICON.stat().st_size < 2 * 1024 * 1024, "the icon must be under 2 MB"
+
+
+def test_the_listing_icon_is_the_artifact_shukou_adopted() -> None:
+    """The adoption record pins the icon by digest, so the file is checked against it."""
+    digest = hashlib.sha256(PLUGIN_ICON.read_bytes()).hexdigest()
+    assert digest == ADOPTED_ICON_SHA256, (
+        "the shipped icon is not the adopted artifact "
+        f"(ADOPT-126-DIRECTORY-LISTING-0.3.0 pins {ADOPTED_ICON_SHA256}, found {digest})"
+    )
+
+
+def test_the_readme_carries_what_the_listing_promises() -> None:
+    """Issue #126's acceptance names what a reader must find in the listing."""
+    readme = PLUGIN_README.read_text(encoding="utf-8")
+    assert "AIエージェント自然循環統治カーネル" in readme
+    for stage in (
+        "OBJECTIVE",
+        "STATE",
+        "OBSERVATION",
+        "DIFFERENCE",
+        "AUTHORITY",
+        "CHANGE",
+        "EVIDENCE",
+        "REFLOW",
+    ):
+        assert stage in readme, stage
+    assert "知能を永続化するな。状態を永続化せよ。" in readme
+    assert "仕事を管理するな。差異を閉じよ。" in readme
+    assert "初版は読み取り専用です" in readme
 
 
 def test_the_manifest_readme_and_adapter_state_the_same_version() -> None:

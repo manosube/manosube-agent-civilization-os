@@ -1,7 +1,9 @@
 {
   "name": "manosube",
-  "description": "Restore and present a MANOSUBE Project State through the existing manosube boot. Read-only.",
-  "version": "0.2.0",
+  "displayName": "MANOSUBE Agent Civilization OS",
+  "description": "AIエージェント自然循環統治カーネル — an AI agent natural-cycle governance kernel. Its read-only skill restores a verified Project State in a session that inherits no conversation history.",
+  "version": "0.3.0",
+  "icon": "./.claude-plugin/icon.png",
   "author": {
     "name": "SHUKOU",
     "url": "https://github.com/manosube"
