@@ -527,6 +527,7 @@ src/manosube_agent_civilization/runtime/errors.py
 src/manosube_agent_civilization/runtime/evidence_handoff.py
 src/manosube_agent_civilization/runtime/identity.py
 src/manosube_agent_civilization/runtime/natural_path_declaration.py
+src/manosube_agent_civilization/runtime/natural_path_handoff.py
 src/manosube_agent_civilization/runtime/network.py
 src/manosube_agent_civilization/runtime/root_admission.py
 src/manosube_agent_civilization/runtime/route.py
@@ -775,6 +776,7 @@ tests/integration/projection/test_project_to_github_atomic_claims.py
 tests/integration/projection/test_receipt_handoff_corroboration.py
 tests/integration/projection/test_v3_real_github_vertical_proof.py
 tests/integration/runtime/test_natural_path_declaration_chain.py
+tests/integration/runtime/test_natural_path_handoff.py
 tests/integration/runtime/test_runtime_adapter_boundary_escape.py
 tests/integration/runtime/test_runtime_authority_freshness.py
 tests/integration/runtime/test_runtime_bootstrap_continuity.py
