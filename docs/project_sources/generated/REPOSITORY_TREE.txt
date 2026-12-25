@@ -330,6 +330,7 @@ examples/comparative_benchmark/real_agent_corpus/present/task_b_output.txt.recei
 examples/comparative_benchmark/reproduction_receipt.json
 examples/comparative_benchmark/result_bundle.json
 examples/false_completion/PROTOCOL.md
+integrations/claude-code/.claude-plugin/icon.png
 integrations/claude-code/.claude-plugin/plugin.json
 integrations/claude-code/README.md
 integrations/claude-code/skills/resume/SKILL.md
