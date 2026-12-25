@@ -48,7 +48,7 @@ import sys
 from typing import Any
 
 ADAPTER_NAME = "manosube-resume"
-ADAPTER_VERSION = "0.2.0"
+ADAPTER_VERSION = "0.3.0"
 UNOBSERVED = "UNOBSERVED"
 
 #: The seven observation points #125 names, as a (output key, boot key) pair each. The

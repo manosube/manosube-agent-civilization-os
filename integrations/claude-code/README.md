@@ -1,10 +1,46 @@
-# MANOSUBE for Claude Code
+# MANOSUBE Agent Civilization OS — Claude Code plugin
 
-This plugin lets a Claude Code session present the verified Project State that an existing
-MANOSUBE Store already holds. It contributes one manually invoked, read-only skill,
-`/manosube:resume`, which calls the existing `manosube boot` route once and re-presents the
-fields that call returned. Canonical State, Authority and Evidence stay owned by the Kernel
-and the Store; the plugin adds no new kernel semantics and performs no Canonical Change.
+**AIエージェント自然循環統治カーネル** — an AI agent natural-cycle governance kernel.
+
+**セッションが終わっても、プロジェクトの状態は残ります。** Claude Code用の初版は、検証済みの
+プロジェクト状態を読み戻すSkillです。`/manosube:resume` にMANOSUBE CLIのパス、Storeとスキーマの
+パス、Project ID、Project Binding IDを指定すると、会話履歴を引き継がない新しいセッションでも、
+同じプロジェクトの目的本文、到達条件、権限ルール、状態のリビジョンとfingerprintを確認できます。
+指定したBindingが見つからなければ、エラーを表示して停止します。**初版は読み取り専用です。**
+
+> The session ends; the project's state does not. This first Claude Code release is a
+> read-only skill. Give `/manosube:resume` the path to the MANOSUBE CLI, the Store and
+> schema roots, a Project ID and a Project Binding ID, and a session that inherits no
+> conversation history can still read back the same objective, target predicates,
+> authority rule, state revision and semantic fingerprint. A Binding it cannot resolve
+> stops with an error instead of a plausible-looking state.
+
+## The OS this plugin belongs to
+
+MANOSUBE Agent Civilization OS keeps a project's objective, authorized scope, evidence and
+unresolved differences in a canonical state that outlives any one session, model or
+executor. Its kernel is one cycle:
+
+```text
+OBJECTIVE → STATE → OBSERVATION → DIFFERENCE → AUTHORITY → CHANGE → EVIDENCE → REFLOW
+                ↑                                                                  │
+                └──────────────────────────────────────────────────────────────────┘
+```
+
+Two principles govern it:
+
+> **知能を永続化するな。状態を永続化せよ。**
+> *Do not persist intelligence. Persist state.*
+>
+> **仕事を管理するな。差異を閉じよ。**
+> *Do not manage work. Close the difference.*
+
+**This plugin exposes one stage of that cycle: reading the state back.** It contributes a
+single manually invoked, read-only skill, `/manosube:resume`, which calls the existing
+`manosube boot` route once and re-presents the fields that call returned. Observation,
+Difference, Authority, Change, Evidence and Reflow stay inside the kernel and are not
+reachable through this plugin. Canonical State, Authority and Evidence remain owned by the
+kernel and the Store; the plugin adds no kernel semantics and performs no Canonical Change.
 
 Install it from this repository's own marketplace:
 
@@ -59,13 +95,20 @@ syntax. A non-zero exit is passed through with the existing CLI's own typed erro
 is never re-presented as a restored state. The plugin ships no blanket tool pre-authorization:
 the operator approves each invocation, including which executable it names.
 
-`boot` appends work-time coordination records on every call, which the CLI contract allows
-because a coordination commit cannot advance Canonical State. Continuity is therefore judged
-by `state_revision` and `semantic_fingerprint`, not by the Store's file count.
+The plugin makes no network request of its own and declares no MCP server. The adapter
+imports only the Python standard library and starts exactly one child process, the
+operator-named `manosube`.
+
+`boot` appends work-time coordination records to the Store on every call, which the CLI
+contract allows because a coordination commit cannot advance Canonical State. Continuity is
+therefore judged by `state_revision` and `semantic_fingerprint`, not by the Store's file
+count.
 
 ## Status
 
-Version 0.2.0. Linux with Python 3.12 or newer, matching the repository's tested target;
-native Windows execution is unsupported, and WSL is the Windows route. Independent
-reproduction reports are welcome on
-[Issue #100](https://github.com/manosube/manosube-agent-civilization-os/issues/100).
+Version 0.3.0. Linux with Python 3.12 or newer, matching the repository's tested target;
+native Windows execution is unsupported, and WSL is the Windows route. The read-only
+restore path was accepted in
+[Issue #125](https://github.com/manosube/manosube-agent-civilization-os/issues/125) with
+live evidence from a real Claude Code session. Independent reproduction reports are welcome
+on [Issue #100](https://github.com/manosube/manosube-agent-civilization-os/issues/100).
