@@ -1,3 +1,4 @@
+.claude-plugin/marketplace.json
 .gitattributes
 .github/FUNDING.yml
 .github/ISSUE_TEMPLATE/bug.yml
@@ -329,6 +330,10 @@ examples/comparative_benchmark/real_agent_corpus/present/task_b_output.txt.recei
 examples/comparative_benchmark/reproduction_receipt.json
 examples/comparative_benchmark/result_bundle.json
 examples/false_completion/PROTOCOL.md
+integrations/claude-code/.claude-plugin/plugin.json
+integrations/claude-code/README.md
+integrations/claude-code/skills/resume/SKILL.md
+integrations/claude-code/skills/resume/scripts/manosube_resume.py
 pyproject.toml
 requirements-ci.txt
 scripts/admit_comparative_benchmark_independent_reproducer_trust_anchor.py
@@ -756,6 +761,7 @@ tests/integration/change_executor/test_change_executor_prohibited_scope_kill_swi
 tests/integration/change_executor/test_change_executor_tamper_substitution_matrix.py
 tests/integration/change_executor/test_change_executor_vertical_proof.py
 tests/integration/change_executor/test_change_executor_worktree_git_identity.py
+tests/integration/claude_code/test_resume_adapter.py
 tests/integration/cli/test_cli_boot_command.py
 tests/integration/cli/test_cli_initialize.py
 tests/integration/cli/test_cli_installed_command.py
