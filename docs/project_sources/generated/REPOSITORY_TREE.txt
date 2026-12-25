@@ -684,6 +684,7 @@ tests/contract/observation/test_observation_conformance.py
 tests/contract/projection/test_projection_static_conformance.py
 tests/contract/projection/test_v3_live_write_authority_static_conformance.py
 tests/contract/reflow/test_invariant_registry_source.py
+tests/contract/reflow/test_natural_path_reproduction_boundary.py
 tests/contract/reflow/test_reference_registry_completeness.py
 tests/contract/runtime/test_runtime_adapter_contract.py
 tests/contract/runtime/test_runtime_boundary_enforcement.py
@@ -730,6 +731,7 @@ tests/fixtures/long_running_proof/after_source_world.txt
 tests/fixtures/long_running_proof/before_source_world.txt
 tests/fixtures/model_runtime_world.py
 tests/fixtures/multi_agent_world.py
+tests/fixtures/natural_path_world.py
 tests/fixtures/product_binding.py
 tests/fixtures/runtime_world.py
 tests/fixtures/url_boot_local_test_authority.py
@@ -785,6 +787,7 @@ tests/integration/projection/test_receipt_handoff_corroboration.py
 tests/integration/projection/test_v3_real_github_vertical_proof.py
 tests/integration/runtime/test_natural_path_declaration_chain.py
 tests/integration/runtime/test_natural_path_handoff.py
+tests/integration/runtime/test_natural_path_reflow.py
 tests/integration/runtime/test_runtime_adapter_boundary_escape.py
 tests/integration/runtime/test_runtime_authority_freshness.py
 tests/integration/runtime/test_runtime_bootstrap_continuity.py
