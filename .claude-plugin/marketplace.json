@@ -1,0 +1,15 @@
+{
+  "name": "manosube",
+  "description": "MANOSUBE Agent Civilization OS distribution for Claude Code.",
+  "owner": {
+    "name": "SHUKOU",
+    "url": "https://github.com/manosube"
+  },
+  "plugins": [
+    {
+      "name": "manosube",
+      "source": "./integrations/claude-code",
+      "description": "Restore and present a MANOSUBE Project State through the existing manosube boot. Read-only."
+    }
+  ]
+}
