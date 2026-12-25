@@ -100,11 +100,13 @@ from manosube_agent_civilization.difference.invariant_verifiers import (
 )
 from manosube_agent_civilization.difference.lifecycle import is_legal_transition
 from manosube_agent_civilization.evidence.engine import (
-    derive_evidence,
-    resolve_terminal_reason_evidence,
+    NATURAL_PATH_REF_KEY,
+    _NaturalPathReproductions,
+    _reproduce_evidence,
+    _resolve_terminal_reason_evidence,
 )
-from manosube_agent_civilization.evidence.errors import EvidenceError
-from manosube_agent_civilization.evidence.sufficiency import evaluate_sufficiency
+from manosube_agent_civilization.evidence.errors import EvidenceError, NaturalPathReproductionHeld
+from manosube_agent_civilization.evidence.sufficiency import _evaluate_sufficiency
 from manosube_agent_civilization.observation.boundary import instant
 from manosube_agent_civilization.observation.errors import ObservationError
 from manosube_agent_civilization.observation.identity import observation_identity
@@ -527,6 +529,7 @@ def _evaluate_reproduction_gates(
     change_free_verification_evidence_requests: list[Any],
     source_snapshot_refs: list[Any],
     source_snapshots: list[Any],
+    natural_path_reproductions: _NaturalPathReproductions | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Return ``(change_result_evidence, change_free_evidence)`` -- the real Evidence
     records this call's own G8 branch reproduced through :func:`derive_evidence` (empty
@@ -671,7 +674,12 @@ def _evaluate_reproduction_gates(
             )
             return [], []
         try:
-            reproduced = [derive_evidence(item) for item in change_result_evidence_requests]
+            reproduced = [
+                _reproduce_evidence(item, natural_path_reproductions)
+                for item in change_result_evidence_requests
+            ]
+        except NaturalPathReproductionHeld:
+            raise
         except EvidenceError as error:
             gates.set("G8", "FAIL", f"change-result Evidence reproduction failed: {error}")
             return [], []
@@ -715,8 +723,11 @@ def _evaluate_reproduction_gates(
             return [], []
         try:
             reproduced = [
-                derive_evidence(item) for item in change_free_verification_evidence_requests
+                _reproduce_evidence(item, natural_path_reproductions)
+                for item in change_free_verification_evidence_requests
             ]
+        except NaturalPathReproductionHeld:
+            raise
         except EvidenceError as error:
             gates.set(
                 "G8", "FAIL", f"change-free verification Evidence reproduction failed: {error}"
@@ -744,6 +755,26 @@ def _evaluate_reproduction_gates(
                 "as CHANGE_FREE_VERIFICATION_EVIDENCE",
             )
             return [], reproduced
+        # Issue #128 stage 2c: NATURAL PATH RAN != RESULT MET THE REQUIRED CLAIMS. A natural run
+        # that did not succeed is still E4 (it may stand as a terminal reason), but it never
+        # verifies an after-state a closure rests on.
+        unsucceeded = [
+            record["evidence_id"]
+            for record in reproduced
+            if record.get("evidence_level") == "E4"
+            and (
+                (record.get("natural_path_provenance") or {}).get("verified_by_kernel") or {}
+            ).get("result")
+            != "SUCCEEDED"
+        ]
+        if unsucceeded:
+            gates.set(
+                "G8",
+                "FAIL",
+                "NATURAL_RUN_DID_NOT_SUCCEED: natural-path Evidence whose run did not succeed "
+                f"cannot verify the after-state: {unsucceeded}",
+            )
+            return [], reproduced
         gates.set("G8", "PASS")
         return [], reproduced
     gates.set("G8", "FAIL", f"G8 requires a bound resolution_mode: {resolution_mode!r}")
@@ -756,6 +787,7 @@ def _evaluate_g12_g18(
     policy: dict[str, Any],
     sufficiency_request: dict[str, Any] | None,
     evaluated_at: str,
+    natural_path_reproductions: _NaturalPathReproductions | None = None,
 ) -> tuple[dict[str, Any] | None, str | None]:
     """Return ``(sufficiency_result, oldest_evidence_recorded_at)``.
 
@@ -773,8 +805,12 @@ def _evaluate_g12_g18(
         # ``evaluate_sufficiency`` returns the canonical record wrapped alongside what it
         # deliberately does not decide (``reason_codes``, ``not_evaluated_here``, ...); the
         # canonical ``evidence_sufficiency_result`` is what this module binds against.
-        wrapper = evaluate_sufficiency(sufficiency_request)
+        wrapper = _evaluate_sufficiency(
+            sufficiency_request, natural_path_reproductions=natural_path_reproductions
+        )
         sufficiency = wrapper["evidence_sufficiency_result"]
+    except NaturalPathReproductionHeld:
+        raise
     except EvidenceError as error:
         gates.set("G12", "FAIL", f"evidence sufficiency evaluation failed: {error}")
         gates.set("G18", "FAIL", f"evidence sufficiency evaluation failed: {error}")
@@ -1141,7 +1177,55 @@ def evaluate_closure(request: dict[str, Any]) -> dict[str, Any]:
 
     See the module docstring for the request contract, the reproduction-based gates, and
     the explicit list of what this vertical does and does not claim.
+
+    Issue #128 stage 2c: this public evaluation holds Store, Boot and Runtime -- none of them --
+    so a natural-path (E4) Evidence request anywhere in *request* is held
+    (:class:`~manosube_agent_civilization.evidence.errors.NaturalPathReproductionHeld`), never
+    judged. Only the canonical Reflow (``reflow.route.reflow``) re-derives E4, through the Runtime
+    handoff, and evaluates with it -- by an internal path no request field reaches.
     """
+
+    if _natural_path_evidence_requests(request):
+        raise NaturalPathReproductionHeld(
+            "this request carries natural-path (E4) Evidence requests -- the public Closure "
+            "Evaluation reaches no Runtime to re-derive them, so it is held, not evaluated"
+        )
+    return _evaluate_closure(request, natural_path_reproductions=None)
+
+
+#: Every Evidence-request collection a Closure Evaluation request reproduces Evidence from.
+_EVIDENCE_REQUEST_COLLECTIONS = (
+    "change_result_evidence_requests",
+    "change_free_verification_evidence_requests",
+    "terminal_reason_evidence_requests",
+)
+
+
+def _natural_path_evidence_requests(request: Any) -> list[dict[str, Any]]:
+    """Every natural-path Evidence request *request* names, in a fixed order (Issue #128 stage
+    2c) -- the ones only the Runtime handoff can reproduce."""
+
+    if not isinstance(request, dict):
+        return []
+    pools: list[Any] = [request.get(name) for name in _EVIDENCE_REQUEST_COLLECTIONS]
+    sufficiency_request = request.get("evidence_sufficiency_request")
+    if isinstance(sufficiency_request, dict):
+        pools.append(sufficiency_request.get("evidence_requests"))
+    return [
+        item
+        for pool in pools
+        if isinstance(pool, list)
+        for item in pool
+        if isinstance(item, dict) and NATURAL_PATH_REF_KEY in item
+    ]
+
+
+def _evaluate_closure(
+    request: dict[str, Any], *, natural_path_reproductions: _NaturalPathReproductions | None
+) -> dict[str, Any]:
+    """:func:`evaluate_closure` with the natural-path reproductions the canonical Reflow made
+    through the Runtime handoff. Its one caller outside this module is ``reflow.route.reflow``
+    (held to that by a static contract test)."""
 
     shaped = _require_request_shape(deepcopy(request))
     difference = require_object(shaped["difference"], "difference")
@@ -1279,6 +1363,7 @@ def evaluate_closure(request: dict[str, Any]) -> dict[str, Any]:
         ),
         require_collection(shaped["source_snapshot_refs"], "source_snapshot_refs"),
         require_collection(shaped["source_snapshots"], "source_snapshots"),
+        natural_path_reproductions,
     )
     sufficiency, oldest_evidence_recorded_at = _evaluate_g12_g18(
         gates,
@@ -1288,6 +1373,7 @@ def evaluate_closure(request: dict[str, Any]) -> dict[str, Any]:
         if isinstance(shaped["evidence_sufficiency_request"], dict)
         else None,
         evaluated_at,
+        natural_path_reproductions,
     )
     # Every named contradiction is recorded in the output regardless of impact --
     # CLOSURE_POLICY.md's fail-closed table only routes a *Material* one to CONTRADICTED
@@ -1457,11 +1543,14 @@ def evaluate_closure(request: dict[str, Any]) -> dict[str, Any]:
                 "reproduce the terminal reason Evidence from"
             )
         try:
-            resolve_terminal_reason_evidence(
+            _resolve_terminal_reason_evidence(
                 terminal_reason_evidence_refs,
                 terminal_reason_evidence_requests,
                 difference=difference,
+                natural_path_reproductions=natural_path_reproductions,
             )
+        except NaturalPathReproductionHeld:
+            raise
         except EvidenceError as error:
             raise ReflowValidationError(
                 f"terminal_reason_evidence_refs did not resolve: {error}"

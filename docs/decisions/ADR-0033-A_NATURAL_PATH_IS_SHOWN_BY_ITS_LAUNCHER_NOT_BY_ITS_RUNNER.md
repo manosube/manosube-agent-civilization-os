@@ -87,8 +87,9 @@ Stage 2 lands in three reviews: 2a (declaration chain, `in_force_at`, pure re-ve
 
 ## 5. Stage 2b delivered
 
-- `derive_evidence(request, *, natural_path_anchor=None)`: the generic entry refuses any request
-  carrying `natural_path_grounding`; with an anchor, the grounding is re-verified in full and the
+- `derive_evidence(request)` keeps its signature and refuses any request carrying
+  `natural_path_grounding`. The one route to E4 is the private `_derive_natural_path_evidence`,
+  whose one caller is the Runtime handoff: the grounding is re-verified in full and the
   record is Change-Free Verification Evidence of the execution envelope at level E4, its
   `timestamp` equal to that envelope's `observed_at`, carrying `natural_path_provenance`
   (`admitted_instant`, `verified_by_kernel`, `premised_by_human`). The field joins the identity and
@@ -102,3 +103,36 @@ Stage 2 lands in three reviews: 2a (declaration chain, `in_force_at`, pure re-ve
 - `DERIVABLE_LEVELS = {E0, E1, E4}`; E2, E3, E5, E6 stay unreachable; an E4 floor is decided on the
   Evidence offered.
 
+## 6. Stage 2c delivered: Reflow re-derives E4 through the handoff
+
+Judged on #128 (structural advisor, Human confirmation): the Runtime re-derives, and the result
+reaches an internal evaluation path -- never a public request field, never a public parameter.
+
+- A stored natural-path request carries `natural_path_ref` (ids only). The generic deriver, the public
+  `evaluate_closure`, the public `evaluate_sufficiency` and the public
+  `resolve_terminal_reason_evidence` hold it (`NaturalPathReproductionHeld`): none of them reaches the
+  Store, a Boot or the Runtime, so none of them judges it.
+- `reflow.route.reflow` re-derives every natural-path request it carries (Change-Free verification,
+  terminal reason, Sufficiency, provenance-only) through
+  `runtime.natural_path_handoff.route_natural_path_to_evidence` in REPRODUCE mode (option A: the one
+  Reflow -> Runtime dependency), into `evidence.engine._NaturalPathReproductions`, which binds each
+  record to the exact request it was derived from -- its content address, E4 level, Change-Free
+  position, instant, execution record and Difference. Anything else is held.
+- The internal paths (`_evaluate_closure`, `_evaluate_sufficiency`,
+  `_resolve_terminal_reason_evidence`) read only those reproductions. The atomic preflight
+  re-derives through the handoff once more and requires the identical records; persistence admits
+  those records. Every path therefore yields the Evidence ID and instant the handoff first derived.
+- The public `commit_reflow` refuses a transition that persists natural-path Evidence or rests on it:
+  named in a record or in the State's `evidence_refs`, directly or through an evaluation (Closure
+  Evaluation, Sufficiency result) it names -- followed into the Store, so an evaluation is judged
+  the same inline or by reference. The canonical Reflow commits such a transition through
+  `_commit_reproduced_reflow`, which admits only the records it re-derived in this cycle. The
+  canonical reopen commits through `_commit_reopen`, which leaves unfollowed only the one Closure
+  Evaluation its REOPENED event overturns. Static contract tests hold every one of these call sites.
+- NATURAL PATH RAN != RESULT MET THE REQUIRED CLAIMS: a natural run whose result is not `SUCCEEDED`
+  is still E4 and may stand as a terminal reason, but G8 fails a closure that rests on it
+  (`NATURAL_RUN_DID_NOT_SUCCEED`). No claim-level "success required" exists yet, so every closure
+  reads success as required.
+- The Reference Closure registry admits `project_binding` in
+  `verification_result_provenance.target_refs`: the Runtime handoff's own closed target (Issue #64),
+  without which no Runtime-handed Evidence could be persisted by Reflow at all.

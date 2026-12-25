@@ -15,6 +15,18 @@ class EvidenceValidationError(EvidenceError):
     """A record failed its canonical schema."""
 
 
+class NaturalPathReproductionHeld(EvidenceError):
+    """A natural-path (E4) Evidence request reached a route that cannot reproduce it -- held.
+
+    Issue #128 stage 2c: E4 is re-derived only through the Runtime natural-path handoff, from the
+    Store and a fresh Boot. A route without them (the generic deriver, the public Closure
+    Evaluation, the public Sufficiency evaluation, the public terminal-reason resolver) holds the
+    request rather than judging it; the canonical Reflow holds it too when the reproduction it made
+    does not bind to the exact request and Difference. Held is not a verdict on the run: nothing is
+    evaluated, nothing is closed.
+    """
+
+
 # There is deliberately no ``EvidenceProvenanceError``.
 #
 # The Phase 5 P1 defect -- a self-consistent record read as a produced one -- is closed here

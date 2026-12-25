@@ -90,11 +90,13 @@ from manosube_agent_civilization.difference.invariant_verifiers import (
 )
 from manosube_agent_civilization.difference.lifecycle import blocker_kind_grounding_error
 from manosube_agent_civilization.evidence.engine import (
-    derive_evidence,
-    resolve_terminal_reason_evidence,
+    NATURAL_PATH_REF_KEY,
+    _NaturalPathReproductions,
+    _reproduce_evidence,
+    _resolve_terminal_reason_evidence,
 )
-from manosube_agent_civilization.evidence.errors import EvidenceError
-from manosube_agent_civilization.evidence.sufficiency import evaluate_sufficiency
+from manosube_agent_civilization.evidence.errors import EvidenceError, NaturalPathReproductionHeld
+from manosube_agent_civilization.evidence.sufficiency import _evaluate_sufficiency
 from manosube_agent_civilization.observation import observe
 from manosube_agent_civilization.observation.boundary import instant
 from manosube_agent_civilization.observation.errors import ObservationError
@@ -103,8 +105,8 @@ from manosube_agent_civilization.observation.source_snapshot import resolve_sour
 
 from .bookkeeping import apply_reflow_bookkeeping
 from .claims import resolve_claim_binding
-from .closure import REQUEST_KEYS, evaluate_closure
-from .commit import commit_reflow
+from .closure import REQUEST_KEYS, _evaluate_closure, _natural_path_evidence_requests
+from .commit import _commit_reopen, _commit_reproduced_reflow, commit_reflow
 from .engine import decide_transition
 from .errors import ReflowValidationError, StaleReflowError
 from .git_witness import build_kernel_source_witness_record, verify_kernel_source_witness
@@ -393,6 +395,7 @@ def _self_consistent_after_observations(closure_request: dict[str, Any]) -> list
 
 def _reproduced_evidence_for_context(
     closure_request: dict[str, Any],
+    natural_path_reproductions: _NaturalPathReproductions | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Return ``(change_result_evidence, change_free_evidence)`` reproduced fresh from
     *closure_request*'s own requests -- R7-F1: the same real Evidence
@@ -408,13 +411,13 @@ def _reproduced_evidence_for_context(
     change_result_evidence: list[dict[str, Any]] = []
     for item in closure_request.get("change_result_evidence_requests") or []:
         try:
-            change_result_evidence.append(derive_evidence(item))
+            change_result_evidence.append(_reproduce_evidence(item, natural_path_reproductions))
         except EvidenceError:
             return [], []
     change_free_evidence: list[dict[str, Any]] = []
     for item in closure_request.get("change_free_verification_evidence_requests") or []:
         try:
-            change_free_evidence.append(derive_evidence(item))
+            change_free_evidence.append(_reproduce_evidence(item, natural_path_reproductions))
         except EvidenceError:
             return [], []
     return change_result_evidence, change_free_evidence
@@ -425,6 +428,7 @@ def _invariant_verification_context(
     closure_request: dict[str, Any],
     policy: dict[str, Any],
     sufficiency: dict[str, Any] | None,
+    natural_path_reproductions: _NaturalPathReproductions | None = None,
 ) -> dict[str, Any]:
     """Build the same *context* :func:`~manosube_agent_civilization.reflow.closure.
     evaluate_closure`'s own G19 call built, from data this module already independently
@@ -433,7 +437,9 @@ def _invariant_verification_context(
     """
 
     difference = closure_request.get("difference") or {}
-    change_result_evidence, change_free_evidence = _reproduced_evidence_for_context(closure_request)
+    change_result_evidence, change_free_evidence = _reproduced_evidence_for_context(
+        closure_request, natural_path_reproductions
+    )
     material_contradictions = closure_request.get("material_contradictions") or []
     blocking_contradictions = [
         item for item in material_contradictions if item.get("impact") == "MATERIAL"
@@ -468,6 +474,7 @@ def _preflight_reresolve_closure(
     closure_request: dict[str, Any],
     policy: dict[str, Any],
     sufficiency: dict[str, Any] | None,
+    natural_path_reproductions: _NaturalPathReproductions | None = None,
 ) -> None:
     """R5-F4: ``ATOMIC_PREFLIGHT_FULL_RERESOLUTION_REQUIRED`` -- immediately before the
     commit that actually promotes a CLOSED Difference, every admitted binding's underlying
@@ -499,7 +506,7 @@ def _preflight_reresolve_closure(
 
     after_state_candidate = evaluation.get("after_state_candidate")
     verification_context = _invariant_verification_context(
-        evaluation, closure_request, policy, sufficiency
+        evaluation, closure_request, policy, sufficiency, natural_path_reproductions
     )
     for binding in invariant_bindings:
         if after_state_candidate is None:
@@ -612,7 +619,9 @@ def _preflight_reresolve_closure(
     change_result_pool_ids: set[str] = set()
     for item in closure_request.get("change_result_evidence_requests") or []:
         try:
-            change_result_pool_ids.add(derive_evidence(item)["evidence_id"])
+            change_result_pool_ids.add(_reproduce_evidence(item, natural_path_reproductions)["evidence_id"])
+        except NaturalPathReproductionHeld:
+            raise
         except EvidenceError as error:
             raise StaleReflowError(
                 f"atomic preflight: change_result_evidence_requests no longer reproduces: {error}"
@@ -629,7 +638,9 @@ def _preflight_reresolve_closure(
     change_free_pool_ids: set[str] = set()
     for item in closure_request.get("change_free_verification_evidence_requests") or []:
         try:
-            change_free_pool_ids.add(derive_evidence(item)["evidence_id"])
+            change_free_pool_ids.add(_reproduce_evidence(item, natural_path_reproductions)["evidence_id"])
+        except NaturalPathReproductionHeld:
+            raise
         except EvidenceError as error:
             raise StaleReflowError(
                 "atomic preflight: change_free_verification_evidence_requests no longer "
@@ -646,7 +657,10 @@ def _preflight_reresolve_closure(
 
 
 def _preflight_reresolve_terminal_reason_evidence(
-    evaluation: dict[str, Any], closure_request: dict[str, Any], difference: dict[str, Any]
+    evaluation: dict[str, Any],
+    closure_request: dict[str, Any],
+    difference: dict[str, Any],
+    natural_path_reproductions: _NaturalPathReproductions | None = None,
 ) -> None:
     """R7-F4/R8-F3: re-resolve every declared ``terminal_reason_evidence_refs`` entry
     immediately before commit, through the same shared resolver
@@ -669,11 +683,14 @@ def _preflight_reresolve_terminal_reason_evidence(
     if not declared_ids:
         return
     try:
-        resolve_terminal_reason_evidence(
+        _resolve_terminal_reason_evidence(
             evaluation.get("terminal_reason_evidence_refs") or [],
             closure_request.get("terminal_reason_evidence_requests") or [],
             difference=difference,
+            natural_path_reproductions=natural_path_reproductions,
         )
+    except NaturalPathReproductionHeld:
+        raise
     except EvidenceError as error:
         raise StaleReflowError(
             f"atomic preflight: terminal_reason_evidence_refs no longer resolves: {error}"
@@ -780,6 +797,7 @@ def _preflight_verify_reflow_provenance(
     change_refs: list[Any] | None,
     observation_refs: list[Any],
     reflow_instant_value: str,
+    natural_path_reproductions: _NaturalPathReproductions | None = None,
 ) -> None:
     """P8-R1-F5 (round 1) + P8-R2-F2 (round 2, SHUKOU Phase 8 structural-review, adopted):
     ``reflow()``'s own caller-supplied ``authority_ref``/``change_refs``/``observation_
@@ -824,7 +842,9 @@ def _preflight_verify_reflow_provenance(
         real_authority_refs: set[tuple[Any, ...]] = set()
         for item in change_result_requests:
             try:
-                record = derive_evidence(item)
+                record = _reproduce_evidence(item, natural_path_reproductions)
+            except NaturalPathReproductionHeld:
+                raise
             except EvidenceError as error:
                 raise StaleReflowError(
                     f"atomic preflight: change_result_evidence_requests no longer "
@@ -975,6 +995,7 @@ def _admitted_observations_from_evidence_requests(
 
 def _admitted_provenance_only_evidence(
     provenance_only_evidence_requests: list[Any] | None,
+    natural_path_reproductions: _NaturalPathReproductions | None = None,
 ) -> list[dict[str, Any]]:
     """P8-R3-F1: provenance-only Evidence -- for example, the auxiliary Change-Free
     Verification Evidence a verification Observation's own ``observation_evidence_refs``
@@ -988,7 +1009,7 @@ def _admitted_provenance_only_evidence(
 
     seen: dict[str, dict[str, Any]] = {}
     for item in provenance_only_evidence_requests or []:
-        record = derive_evidence(item)
+        record = _reproduce_evidence(item, natural_path_reproductions)
         identity = record["evidence_id"]
         existing = seen.get(identity)
         if existing is not None and existing != record:
@@ -1100,6 +1121,7 @@ def _admitted_records(
     provenance_only_evidence_requests: list[Any] | None = None,
     auxiliary_source_snapshots: list[Any] | None = None,
     genesis_lifecycle_event: dict[str, Any] | None = None,
+    natural_path_reproductions: _NaturalPathReproductions | None = None,
 ) -> list[tuple[str, str, dict[str, Any]]]:
     """R2-F3/R5-F2: every immutable record this transition's commit must make
     reference-resolvable.
@@ -1172,17 +1194,17 @@ def _admitted_records(
     sufficiency_request = closure_request.get("evidence_sufficiency_request")
     if isinstance(sufficiency_request, dict):
         for item in sufficiency_request.get("evidence_requests") or []:
-            record = derive_evidence(item)
+            record = _reproduce_evidence(item, natural_path_reproductions)
             records[("observation_evidence", record["evidence_id"])] = record
     for item in closure_request.get("change_result_evidence_requests") or []:
-        record = derive_evidence(item)
+        record = _reproduce_evidence(item, natural_path_reproductions)
         records[("observation_evidence", record["evidence_id"])] = record
     # R6-F1b: the same reproduce-and-persist treatment for CHANGE_FREE's own Evidence
     # position -- Evidence remains the sole producer (:func:`derive_evidence`); Reflow only
     # resolves and persists what that owner produces, exactly as for Change-result Evidence
     # above.
     for item in closure_request.get("change_free_verification_evidence_requests") or []:
-        record = derive_evidence(item)
+        record = _reproduce_evidence(item, natural_path_reproductions)
         records[("observation_evidence", record["evidence_id"])] = record
     # R7-F4/R8-F3: the same reproduce-and-persist treatment for terminal_reason_evidence_refs
     # -- Evidence remains the sole producer; Reflow only resolves and persists what that
@@ -1204,10 +1226,11 @@ def _admitted_records(
         difference_for_terminal_reason = require_object(
             closure_request["difference"], "closure_request.difference"
         )
-        for record in resolve_terminal_reason_evidence(
+        for record in _resolve_terminal_reason_evidence(
             declared_terminal_reason_refs,
             terminal_reason_evidence_requests,
             difference=difference_for_terminal_reason,
+            natural_path_reproductions=natural_path_reproductions,
         ):
             records[("observation_evidence", record["evidence_id"])] = record
 
@@ -1263,7 +1286,9 @@ def _admitted_records(
     # verdict or a Candidate's own resolution_mode) -- for example, the auxiliary
     # Change-Free Verification Evidence a persisted verification Observation's own
     # ``observation_evidence_refs`` names.
-    for record in _admitted_provenance_only_evidence(provenance_only_evidence_requests):
+    for record in _admitted_provenance_only_evidence(
+        provenance_only_evidence_requests, natural_path_reproductions
+    ):
         _merge_verified_record(records, "observation_evidence", record, record["evidence_id"])
 
     # P8-R3-F1: every Observation admitted above may itself declare source_snapshot_refs
@@ -1348,7 +1373,7 @@ def _admitted_records(
     invariant_evaluation_pool = closure_request.get("invariant_evaluations") or []
     after_state_candidate_for_invariants = evaluation.get("after_state_candidate")
     invariant_verification_context = _invariant_verification_context(
-        evaluation, closure_request, policy, sufficiency
+        evaluation, closure_request, policy, sufficiency, natural_path_reproductions
     )
     for binding in evaluation.get("candidate_invariant_evaluation_bindings") or []:
         if after_state_candidate_for_invariants is None:
@@ -1444,6 +1469,44 @@ def _admitted_records(
     _validate_reference_admission(store, project_id, records)
 
     return [(kind, record_id, body) for (kind, record_id), body in sorted(records.items())]
+
+
+def _natural_path_reproductions(
+    store: Any,
+    project_id: str,
+    closure_request: dict[str, Any],
+    provenance_only_evidence_requests: list[Any] | None,
+) -> _NaturalPathReproductions | None:
+    """Re-derive every natural-path (E4) Evidence request *closure_request* names, through the
+    Runtime natural-path handoff in REPRODUCE mode (Issue #128 stage 2c; ADR-0033 §4; option A:
+    Reflow depends on Runtime for this E4 reproduction and nothing else). ``None`` when there is
+    none, so a cycle without one is exactly what it was before. Anything the handoff cannot
+    establish is held -- never a weaker level, never a failure of the run."""
+
+    from manosube_agent_civilization.runtime.errors import RuntimeRequirementError
+    from manosube_agent_civilization.runtime.natural_path_handoff import (
+        REPRODUCE,
+        route_natural_path_to_evidence,
+    )
+
+    requests = list(_natural_path_evidence_requests(closure_request))
+    requests.extend(
+        item
+        for item in provenance_only_evidence_requests or []
+        if isinstance(item, dict) and NATURAL_PATH_REF_KEY in item
+    )
+    if not requests:
+        return None
+    pairs = []
+    for item in requests:
+        try:
+            record = route_natural_path_to_evidence(store, project_id, item, mode=REPRODUCE)
+        except (RuntimeRequirementError, EvidenceError) as error:
+            raise NaturalPathReproductionHeld(
+                f"natural-path Evidence did not reproduce through the Runtime handoff -- held: {error}"
+            ) from error
+        pairs.append((item, record))
+    return _NaturalPathReproductions(pairs)
 
 
 def reflow(
@@ -1544,12 +1607,22 @@ def reflow(
         store, project_id, before_project_state, closure_request
     )
 
-    evaluation = evaluate_closure(closure_request)
+    # Issue #128 stage 2c: every natural-path (E4) Evidence request is re-derived here, through the
+    # Runtime handoff in REPRODUCE mode, from the Store and a fresh Boot -- never taken from the
+    # request -- and reaches the evaluation by an internal path no request field reaches.
+    natural_path_reproductions = _natural_path_reproductions(
+        store, project_id, closure_request, provenance_only_evidence_requests
+    )
+    evaluation = _evaluate_closure(
+        closure_request, natural_path_reproductions=natural_path_reproductions
+    )
     decision = decide_transition(evaluation, current_status)
 
     sufficiency_request = closure_request.get("evidence_sufficiency_request")
     sufficiency = (
-        evaluate_sufficiency(sufficiency_request)["evidence_sufficiency_result"]
+        _evaluate_sufficiency(
+            sufficiency_request, natural_path_reproductions=natural_path_reproductions
+        )["evidence_sufficiency_result"]
         if isinstance(sufficiency_request, dict)
         else None
     )
@@ -1627,7 +1700,21 @@ def reflow(
     policy = require_object(closure_request["policy"], "closure_request.policy")
     # R7-F4: terminal reason Evidence is re-verified immediately before commit for *every*
     # outcome -- it is CLOSED evaluations that never carry one, not the reverse.
-    _preflight_reresolve_terminal_reason_evidence(evaluation, closure_request, difference)
+    # Issue #128 stage 2c: the atomic preflight re-derives E4 through the handoff once more, and
+    # the result must be the very records the evaluation used -- same Evidence ID, same instant.
+    if natural_path_reproductions is not None:
+        reproduced_again = _natural_path_reproductions(
+            store, project_id, closure_request, provenance_only_evidence_requests
+        )
+        if reproduced_again != natural_path_reproductions:
+            raise StaleReflowError(
+                "atomic preflight: natural-path Evidence no longer reproduces to the records "
+                "this Closure Evaluation used"
+            )
+        natural_path_reproductions = reproduced_again
+    _preflight_reresolve_terminal_reason_evidence(
+        evaluation, closure_request, difference, natural_path_reproductions
+    )
     _preflight_verify_reflow_provenance(
         closure_request,
         evaluation,
@@ -1635,9 +1722,12 @@ def reflow(
         change_refs=change_refs,
         observation_refs=observation_refs,
         reflow_instant_value=reflow_instant,
+        natural_path_reproductions=natural_path_reproductions,
     )
     if decision["to_status"] == "CLOSED":
-        _preflight_reresolve_closure(evaluation, closure_request, policy, sufficiency)
+        _preflight_reresolve_closure(
+            evaluation, closure_request, policy, sufficiency, natural_path_reproductions
+        )
 
     records = _admitted_records(
         evaluation,
@@ -1651,20 +1741,26 @@ def reflow(
         provenance_only_evidence_requests=provenance_only_evidence_requests,
         auxiliary_source_snapshots=auxiliary_source_snapshots,
         genesis_lifecycle_event=genesis_lifecycle_event,
+        natural_path_reproductions=natural_path_reproductions,
     )
 
-    committed_state, committed_ref = commit_reflow(
-        store,
-        project_id=project_id,
-        before_project_state=before_project_state,
-        next_semantic_state=next_semantic_state,
-        transaction_id=tx,
-        evidence_refs=evidence_refs,
-        reflow_instant=reflow_instant,
-        records=records,
-        evaluation_expires_at=evaluation["evaluation_expires_at"],
-        mandatory_invariant_bindings=evaluation["candidate_invariant_evaluation_bindings"],
-    )
+    commit_kwargs: dict[str, Any] = {
+        "project_id": project_id,
+        "before_project_state": before_project_state,
+        "next_semantic_state": next_semantic_state,
+        "transaction_id": tx,
+        "evidence_refs": evidence_refs,
+        "reflow_instant": reflow_instant,
+        "records": records,
+        "evaluation_expires_at": evaluation["evaluation_expires_at"],
+        "mandatory_invariant_bindings": evaluation["candidate_invariant_evaluation_bindings"],
+    }
+    if natural_path_reproductions is None:
+        committed_state, committed_ref = commit_reflow(store, **commit_kwargs)
+    else:
+        committed_state, committed_ref = _commit_reproduced_reflow(
+            store, natural_path_reproductions=natural_path_reproductions, **commit_kwargs
+        )
     return {
         "evaluation": evaluation,
         "decision": decision,
@@ -1849,8 +1945,11 @@ def reopen(
         {(kind, record_id): body for kind, record_id, body in records},
     )
 
-    committed_state, committed_ref = commit_reflow(
+    # Issue #128 stage 2c: the REOPENED event names the Closure Evaluation it overturns (which may
+    # rest on natural-path Evidence) without resting on it -- the reopen's own committer.
+    committed_state, committed_ref = _commit_reopen(
         store,
+        overturned_closure_evaluation_id=old_closure_evaluation["closure_evaluation_id"],
         project_id=project_id,
         before_project_state=before_project_state,
         next_semantic_state=next_semantic_state,

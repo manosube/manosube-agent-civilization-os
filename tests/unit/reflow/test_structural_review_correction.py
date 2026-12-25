@@ -1298,10 +1298,10 @@ def test_r5f4_preflight_reresolution_catches_a_post_evaluation_invariant_pool_mi
         "fingerprint": project_state["semantic_fingerprint"],
     }
     closure_request = candidate_closure_request(difference, policy, current_state=current_state)
-    real_evaluate_closure = route_module.evaluate_closure  # type: ignore[attr-defined]
+    real_evaluate_closure = route_module._evaluate_closure  # type: ignore[attr-defined]
 
-    def tampering_evaluate_closure(request: dict[str, Any]) -> dict[str, Any]:
-        evaluation = real_evaluate_closure(request)
+    def tampering_evaluate_closure(request: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        evaluation = real_evaluate_closure(request, **kwargs)
         tampered = dict(evaluation)
         bindings = [
             dict(binding) for binding in tampered["candidate_invariant_evaluation_bindings"]
@@ -1314,7 +1314,7 @@ def test_r5f4_preflight_reresolution_catches_a_post_evaluation_invariant_pool_mi
         tampered["candidate_invariant_evaluation_bindings"] = bindings
         return tampered
 
-    route_module.evaluate_closure = tampering_evaluate_closure  # type: ignore[attr-defined]
+    route_module._evaluate_closure = tampering_evaluate_closure  # type: ignore[attr-defined]
     try:
         with pytest.raises(StaleReflowError, match="atomic preflight"):
             reflow(
@@ -1328,7 +1328,7 @@ def test_r5f4_preflight_reresolution_catches_a_post_evaluation_invariant_pool_mi
                 reflow_instant=REFLOW_INSTANT,
             )
     finally:
-        route_module.evaluate_closure = real_evaluate_closure  # type: ignore[attr-defined]
+        route_module._evaluate_closure = real_evaluate_closure  # type: ignore[attr-defined]
 
     # The refused commit never advanced the Store.
     assert (
@@ -1355,23 +1355,23 @@ def test_r5f4_preflight_reresolution_catches_a_post_evaluation_witness_mismatch(
         "fingerprint": project_state["semantic_fingerprint"],
     }
     closure_request = candidate_closure_request(difference, policy, current_state=current_state)
-    real_evaluate_closure = route_module.evaluate_closure  # type: ignore[attr-defined]
+    real_evaluate_closure = route_module._evaluate_closure  # type: ignore[attr-defined]
 
-    def tampering_evaluate_closure(request: dict[str, Any]) -> dict[str, Any]:
+    def tampering_evaluate_closure(request: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
         # Compute the real, correctly-SATISFIED Evaluation first, against the real witness
         # -- then tamper *request* itself (the same object ``route.reflow`` holds as
         # ``closure_request`` and later re-reads for the preflight) in place, simulating the
         # real witness having been substituted out from under an already-computed
         # Evaluation. The returned Evaluation is the real one, untouched -- it already
         # passed G19 honestly; only what the preflight re-reads has since changed.
-        evaluation = real_evaluate_closure(request)
+        evaluation = real_evaluate_closure(request, **kwargs)
         request["kernel_source_witness"] = dict(request["kernel_source_witness"])
         request["kernel_source_witness"]["blob_object"] = (
             b"tampered" + bytes.fromhex(request["kernel_source_witness"]["blob_object"])[8:]
         ).hex()
         return evaluation
 
-    route_module.evaluate_closure = tampering_evaluate_closure  # type: ignore[attr-defined]
+    route_module._evaluate_closure = tampering_evaluate_closure  # type: ignore[attr-defined]
     try:
         with pytest.raises(StaleReflowError, match="atomic preflight"):
             reflow(
@@ -1385,7 +1385,7 @@ def test_r5f4_preflight_reresolution_catches_a_post_evaluation_witness_mismatch(
                 reflow_instant=REFLOW_INSTANT,
             )
     finally:
-        route_module.evaluate_closure = real_evaluate_closure  # type: ignore[attr-defined]
+        route_module._evaluate_closure = real_evaluate_closure  # type: ignore[attr-defined]
 
 
 # --- R6-F4: the verified Git provenance witness (not only the {commit_sha, tree_sha}     #
@@ -1589,10 +1589,10 @@ def test_r6f3_preflight_reresolution_catches_a_post_evaluation_candidate_mismatc
         "fingerprint": project_state["semantic_fingerprint"],
     }
     closure_request = candidate_closure_request(difference, policy, current_state=current_state)
-    real_evaluate_closure = route_module.evaluate_closure  # type: ignore[attr-defined]
+    real_evaluate_closure = route_module._evaluate_closure  # type: ignore[attr-defined]
 
-    def tampering_evaluate_closure(request: dict[str, Any]) -> dict[str, Any]:
-        evaluation = real_evaluate_closure(request)
+    def tampering_evaluate_closure(request: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        evaluation = real_evaluate_closure(request, **kwargs)
         request["invariant_evaluations"] = [
             dict(request["invariant_evaluations"][0]),
             *request["invariant_evaluations"][1:],
@@ -1600,7 +1600,7 @@ def test_r6f3_preflight_reresolution_catches_a_post_evaluation_candidate_mismatc
         request["invariant_evaluations"][0]["candidate_id"] = "STATE-CANDIDATE-" + "9" * 64
         return evaluation
 
-    route_module.evaluate_closure = tampering_evaluate_closure  # type: ignore[attr-defined]
+    route_module._evaluate_closure = tampering_evaluate_closure  # type: ignore[attr-defined]
     try:
         with pytest.raises(StaleReflowError, match="atomic preflight"):
             reflow(
@@ -1614,7 +1614,7 @@ def test_r6f3_preflight_reresolution_catches_a_post_evaluation_candidate_mismatc
                 reflow_instant=REFLOW_INSTANT,
             )
     finally:
-        route_module.evaluate_closure = real_evaluate_closure  # type: ignore[attr-defined]
+        route_module._evaluate_closure = real_evaluate_closure  # type: ignore[attr-defined]
 
     assert (
         store.load_current(project_state["project_id"])["state_revision"]
@@ -1693,15 +1693,15 @@ def test_r6f1a_preflight_reresolution_catches_a_post_evaluation_snapshot_mismatc
         "fingerprint": project_state["semantic_fingerprint"],
     }
     closure_request = candidate_closure_request(difference, policy, current_state=current_state)
-    real_evaluate_closure = route_module.evaluate_closure  # type: ignore[attr-defined]
+    real_evaluate_closure = route_module._evaluate_closure  # type: ignore[attr-defined]
 
-    def tampering_evaluate_closure(request: dict[str, Any]) -> dict[str, Any]:
-        evaluation = real_evaluate_closure(request)
+    def tampering_evaluate_closure(request: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        evaluation = real_evaluate_closure(request, **kwargs)
         request["source_snapshots"] = [dict(request["source_snapshots"][0])]
         request["source_snapshots"][0]["content_digest"] = "sha256:" + "0" * 64
         return evaluation
 
-    route_module.evaluate_closure = tampering_evaluate_closure  # type: ignore[attr-defined]
+    route_module._evaluate_closure = tampering_evaluate_closure  # type: ignore[attr-defined]
     try:
         with pytest.raises(StaleReflowError, match="atomic preflight"):
             reflow(
@@ -1715,7 +1715,7 @@ def test_r6f1a_preflight_reresolution_catches_a_post_evaluation_snapshot_mismatc
                 reflow_instant=REFLOW_INSTANT,
             )
     finally:
-        route_module.evaluate_closure = real_evaluate_closure  # type: ignore[attr-defined]
+        route_module._evaluate_closure = real_evaluate_closure  # type: ignore[attr-defined]
 
     assert (
         store.load_current(project_state["project_id"])["state_revision"]
@@ -1809,13 +1809,13 @@ def test_r6f2_preflight_reresolution_catches_a_post_evaluation_claim_candidate_m
         "fingerprint": project_state["semantic_fingerprint"],
     }
     closure_request = candidate_closure_request(difference, policy, current_state=current_state)
-    real_evaluate_closure = route_module.evaluate_closure  # type: ignore[attr-defined]
+    real_evaluate_closure = route_module._evaluate_closure  # type: ignore[attr-defined]
 
-    def tampering_evaluate_closure(request: dict[str, Any]) -> dict[str, Any]:
+    def tampering_evaluate_closure(request: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
         # Compute the real, correctly-SATISFIED Evaluation first, then return a tampered
         # *copy* of it -- the Evaluation reflow() itself holds and later re-derives the
         # preflight's own bindings from, exactly like the R5-F4/R6-F3 exploits above.
-        evaluation = real_evaluate_closure(request)
+        evaluation = real_evaluate_closure(request, **kwargs)
         tampered = dict(evaluation)
         bindings = [dict(binding) for binding in tampered["candidate_claim_evaluation_bindings"]]
         bindings[0]["candidate_id"] = "STATE-CANDIDATE-" + "9" * 64
@@ -1823,7 +1823,7 @@ def test_r6f2_preflight_reresolution_catches_a_post_evaluation_claim_candidate_m
         tampered["candidate_claim_evaluation_bindings"] = bindings
         return tampered
 
-    route_module.evaluate_closure = tampering_evaluate_closure  # type: ignore[attr-defined]
+    route_module._evaluate_closure = tampering_evaluate_closure  # type: ignore[attr-defined]
     try:
         with pytest.raises(StaleReflowError, match="atomic preflight"):
             reflow(
@@ -1837,7 +1837,7 @@ def test_r6f2_preflight_reresolution_catches_a_post_evaluation_claim_candidate_m
                 reflow_instant=REFLOW_INSTANT,
             )
     finally:
-        route_module.evaluate_closure = real_evaluate_closure  # type: ignore[attr-defined]
+        route_module._evaluate_closure = real_evaluate_closure  # type: ignore[attr-defined]
 
     assert (
         store.load_current(project_state["project_id"])["state_revision"]
@@ -1868,14 +1868,14 @@ def test_r6f2_preflight_reresolution_catches_an_emptied_change_free_verification
         "fingerprint": project_state["semantic_fingerprint"],
     }
     closure_request = candidate_closure_request(difference, policy, current_state=current_state)
-    real_evaluate_closure = route_module.evaluate_closure  # type: ignore[attr-defined]
+    real_evaluate_closure = route_module._evaluate_closure  # type: ignore[attr-defined]
 
-    def tampering_evaluate_closure(request: dict[str, Any]) -> dict[str, Any]:
-        evaluation = real_evaluate_closure(request)
+    def tampering_evaluate_closure(request: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        evaluation = real_evaluate_closure(request, **kwargs)
         request["change_free_verification_evidence_requests"] = []
         return evaluation
 
-    route_module.evaluate_closure = tampering_evaluate_closure  # type: ignore[attr-defined]
+    route_module._evaluate_closure = tampering_evaluate_closure  # type: ignore[attr-defined]
     try:
         with pytest.raises(StaleReflowError, match="atomic preflight"):
             reflow(
@@ -1889,7 +1889,7 @@ def test_r6f2_preflight_reresolution_catches_an_emptied_change_free_verification
                 reflow_instant=REFLOW_INSTANT,
             )
     finally:
-        route_module.evaluate_closure = real_evaluate_closure  # type: ignore[attr-defined]
+        route_module._evaluate_closure = real_evaluate_closure  # type: ignore[attr-defined]
 
     assert (
         store.load_current(project_state["project_id"])["state_revision"]
@@ -2361,14 +2361,14 @@ def test_r7f4_preflight_reresolution_catches_an_emptied_terminal_reason_evidence
     difference = fixture_difference()
     policy = fixture_policy(difference)
     closure_request = base_closure_request(difference, policy)
-    real_evaluate_closure = route_module.evaluate_closure  # type: ignore[attr-defined]
+    real_evaluate_closure = route_module._evaluate_closure  # type: ignore[attr-defined]
 
-    def tampering_evaluate_closure(request: dict[str, Any]) -> dict[str, Any]:
-        evaluation = real_evaluate_closure(request)
+    def tampering_evaluate_closure(request: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        evaluation = real_evaluate_closure(request, **kwargs)
         request["terminal_reason_evidence_requests"] = []
         return evaluation
 
-    route_module.evaluate_closure = tampering_evaluate_closure  # type: ignore[attr-defined]
+    route_module._evaluate_closure = tampering_evaluate_closure  # type: ignore[attr-defined]
     try:
         with pytest.raises(StaleReflowError, match="atomic preflight"):
             reflow(
@@ -2409,7 +2409,7 @@ def test_r7f4_preflight_reresolution_catches_an_emptied_terminal_reason_evidence
                 },
             )
     finally:
-        route_module.evaluate_closure = real_evaluate_closure  # type: ignore[attr-defined]
+        route_module._evaluate_closure = real_evaluate_closure  # type: ignore[attr-defined]
 
     assert (
         store.load_current(project_state["project_id"])["state_revision"]

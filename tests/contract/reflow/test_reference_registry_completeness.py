@@ -369,8 +369,10 @@ _EXPECTED_TARGET_KINDS: dict[tuple[str, str], frozenset[str]] = {
     # closed kind contract Independent Verification's own VerificationRequirement/
     # VerificationResult give this field. input_refs.members[] carries no such contract
     # anywhere (a verifier's own freely-chosen input references) and is deliberately absent.
+    # Issue #128 stage 2c: plus the Runtime handoff's own closed target -- the observed target's
+    # Project Binding (runtime/evidence_handoff._construct_provenance).
     ("observation_evidence", "verification_result_provenance.target_refs.members[]"): frozenset(
-        {"difference", "change", "observation_evidence"}
+        {"difference", "change", "observation_evidence", "project_binding"}
     ),
     ("closure_evaluation", "kernel_source_witness_ref"): frozenset({"kernel_source_witness"}),
     ("closure_evaluation", "difference_event_head_ref"): frozenset({"difference_event"}),

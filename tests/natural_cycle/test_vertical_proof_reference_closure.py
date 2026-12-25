@@ -963,7 +963,10 @@ def test_every_public_route_reaching_commit_reflow_runs_the_shared_reference_adm
             return True
         return any(callee in calls and reaches(callee, target, seen) for callee in direct)
 
-    committing_routes = {name for name, called in calls.items() if "commit_reflow" in called}
+    # Issue #128 stage 2c: the canonical Reflow commits a transition resting on natural-path (E4)
+    # Evidence through the second committer -- held to the identical admission.
+    committers = {"commit_reflow", "_commit_reproduced_reflow", "_commit_reopen"}
+    committing_routes = {name for name, called in calls.items() if committers & called}
     assert committing_routes == {"reflow", "reopen"}
     for name in sorted(committing_routes):
         assert reaches(name, "_validate_reference_admission", set()), (

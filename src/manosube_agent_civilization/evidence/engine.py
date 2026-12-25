@@ -39,8 +39,9 @@ predecessor is therefore not refused; it is inexpressible.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from copy import deepcopy
+import hashlib
 from typing import Any
 
 from manosube_agent_civilization.authority.errors import AuthorityError
@@ -56,11 +57,13 @@ from manosube_agent_civilization.difference.validation import (
 from manosube_agent_civilization.observation import observe
 from manosube_agent_civilization.observation.boundary import instant
 from manosube_agent_civilization.observation.errors import ObservationError
+from manosube_agent_civilization.state.canonicalize import canonical_json_bytes
 from manosube_agent_civilization.state.errors import CanonicalizationError
 
 from .errors import (
     EvidenceError,
     EvidenceValidationError,
+    NaturalPathReproductionHeld,
     UngroundedChangeResultEvidenceError,
 )
 from .identity import evidence_id, evidence_semantic_fingerprint
@@ -342,6 +345,10 @@ def _observed_result(observation: dict[str, Any]) -> dict[str, Any]:
 
 
 NATURAL_PATH_GROUNDING_KEY = "natural_path_grounding"
+#: The ids-only reference a stored natural-path Evidence request carries (Issue #128 stage 2b): the
+#: Runtime handoff resolves every record it names from the Store. Defined here, once; the handoff
+#: imports it.
+NATURAL_PATH_REF_KEY = "natural_path_ref"
 
 
 def _derive_natural_path_evidence(
@@ -419,6 +426,13 @@ def derive_evidence(request: dict[str, Any]) -> dict[str, Any]:
                 "a natural_path_grounding reaches Evidence only through the Runtime natural-path "
                 "handoff -- the generic request entry never derives E4"
             )
+        if isinstance(request, Mapping) and NATURAL_PATH_REF_KEY in request:
+            # Issue #128 stage 2c: a stored natural-path request is reproduced only by the Runtime
+            # handoff, from the Store and a fresh Boot -- held here, never judged.
+            raise NaturalPathReproductionHeld(
+                "a natural_path_ref request is reproduced only through the Runtime natural-path "
+                "handoff (REPRODUCE) -- held by the generic entry"
+            )
         return _derive(request)
     except EvidenceError:
         raise
@@ -470,6 +484,122 @@ def derive_request_difference(request: dict[str, Any]) -> dict[str, Any]:
         CanonicalizationError,
     ) as error:
         raise EvidenceError(str(error)) from error
+
+
+def _natural_path_request_key(request: Mapping[str, Any]) -> str:
+    try:
+        return hashlib.sha256(canonical_json_bytes(dict(request))).hexdigest()
+    except (CanonicalizationError, TypeError, ValueError) as error:
+        raise NaturalPathReproductionHeld(
+            f"a natural-path request is not canonically readable: {error}"
+        ) from error
+
+
+def _require_bound_reproduction(request: Mapping[str, Any], record: Any) -> None:
+    """Hold unless *record* is the E4 Evidence *request* itself reproduces (Issue #128 stage 2c).
+
+    The handoff is the only producer; this check makes sure what reaches an evaluation is bound to
+    the exact request it stands for and to that request's own Difference -- a reproduction made for
+    another request, another Difference, another execution record or another instant is held."""
+
+    ref = request.get(NATURAL_PATH_REF_KEY)
+    if not isinstance(ref, Mapping) or not isinstance(record, Mapping):
+        raise NaturalPathReproductionHeld("a natural-path reproduction is missing its request or record")
+    record = dict(record)
+    provenance = record.get("natural_path_provenance")
+    if record.get("evidence_level") != "E4" or not isinstance(provenance, Mapping):
+        raise NaturalPathReproductionHeld("a natural-path reproduction is not natural-path Evidence")
+    try:
+        _validate(record, "evidence.schema.json", EVIDENCE_SCHEMA_BASE, "natural-path reproduction")
+        unchanged = record.get("evidence_semantic_fingerprint") == evidence_semantic_fingerprint(
+            record
+        ) and record.get("evidence_id") == evidence_id(record)
+    except (EvidenceError, CanonicalizationError, KeyError, TypeError, ValueError) as error:
+        raise NaturalPathReproductionHeld(
+            f"a natural-path reproduction is not a readable Evidence record: {error}"
+        ) from error
+    if not unchanged:
+        raise NaturalPathReproductionHeld(
+            "a natural-path reproduction does not hash to its own Evidence identity"
+        )
+    if record.get("evidence_position") != CHANGE_FREE_VERIFICATION_EVIDENCE:
+        raise NaturalPathReproductionHeld(
+            "a natural-path reproduction is not Change-Free Verification Evidence"
+        )
+    recorded_at = request.get("recorded_at")
+    if record.get("timestamp") != recorded_at or provenance.get("admitted_instant") != recorded_at:
+        raise NaturalPathReproductionHeld(
+            "a natural-path reproduction is not recorded at the instant its request names"
+        )
+    if (record.get("verification_result_provenance") or {}).get("requirement_id") != ref.get(
+        "execution_envelope_id"
+    ):
+        raise NaturalPathReproductionHeld(
+            "a natural-path reproduction verifies another execution record than its request names"
+        )
+    body = {k: v for k, v in request.items() if k != NATURAL_PATH_REF_KEY}
+    try:
+        difference = derive_request_difference(body)
+    except EvidenceError as error:
+        raise NaturalPathReproductionHeld(
+            f"a natural-path request does not reproduce its own Difference: {error}"
+        ) from error
+    if (record.get("difference_ref") or {}).get("id") != difference.get("difference_id"):
+        raise NaturalPathReproductionHeld(
+            "a natural-path reproduction is about another Difference than its request"
+        )
+
+
+class _NaturalPathReproductions:
+    """E4 records the canonical Reflow re-derived through the Runtime handoff (REPRODUCE), each
+    keyed by the exact request it was derived from -- Issue #128 stage 2c.
+
+    Internal: never a field of a public request and never a parameter of a public function. Its one
+    constructor is ``reflow.route``, which holds the Store and Boots the Project through the handoff
+    (a static contract test holds that call site); every evaluation that reads it re-checks the
+    binding of each record to the request it is looked up for."""
+
+    __slots__ = ("_by_key",)
+
+    def __init__(self, pairs: Iterable[tuple[Mapping[str, Any], Mapping[str, Any]]]) -> None:
+        by_key: dict[str, dict[str, Any]] = {}
+        for request, record in pairs:
+            _require_bound_reproduction(request, record)
+            by_key[_natural_path_request_key(request)] = deepcopy(dict(record))
+        self._by_key = by_key
+
+    def records(self) -> list[dict[str, Any]]:
+        return [deepcopy(record) for _, record in sorted(self._by_key.items())]
+
+    def reproduce(self, request: Mapping[str, Any]) -> dict[str, Any]:
+        record = self._by_key.get(_natural_path_request_key(request))
+        if record is None:
+            raise NaturalPathReproductionHeld(
+                "no natural-path reproduction was made for this exact request -- held"
+            )
+        _require_bound_reproduction(request, record)
+        return deepcopy(record)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _NaturalPathReproductions) and self._by_key == other._by_key
+
+    __hash__ = None  # type: ignore[assignment]
+
+
+def _reproduce_evidence(
+    request: Any, natural_path_reproductions: _NaturalPathReproductions | None
+) -> dict[str, Any]:
+    """Reproduce one Evidence request: the generic deriver, or -- for a natural-path request --
+    the reproduction the canonical Reflow made through the Runtime handoff. Without one, held."""
+
+    if isinstance(request, Mapping) and NATURAL_PATH_REF_KEY in request:
+        if natural_path_reproductions is None:
+            raise NaturalPathReproductionHeld(
+                "a natural_path_ref request is reproduced only through the Runtime natural-path "
+                "handoff (REPRODUCE), which this route does not reach -- held"
+            )
+        return natural_path_reproductions.reproduce(request)
+    return derive_evidence(request)
 
 
 def resolve_terminal_reason_evidence(
@@ -533,7 +663,23 @@ def resolve_terminal_reason_evidence(
     content-address-verified by :func:`derive_evidence` itself) otherwise.
     """
 
-    reproduced = [derive_evidence(item) for item in requests]
+    return _resolve_terminal_reason_evidence(
+        refs, requests, difference=difference, natural_path_reproductions=None
+    )
+
+
+def _resolve_terminal_reason_evidence(
+    refs: list[Any],
+    requests: list[Any],
+    *,
+    difference: dict[str, Any],
+    natural_path_reproductions: _NaturalPathReproductions | None,
+) -> list[dict[str, Any]]:
+    """:func:`resolve_terminal_reason_evidence`, with the natural-path reproductions only the
+    canonical Reflow holds (Issue #128 stage 2c). The public resolver passes none, so a natural-path
+    request is held there."""
+
+    reproduced = [_reproduce_evidence(item, natural_path_reproductions) for item in requests]
     reproduced_ids = {record["evidence_id"] for record in reproduced}
     declared_ids = {ref.get("id") for ref in refs if isinstance(ref, dict)}
     if reproduced_ids != declared_ids:
