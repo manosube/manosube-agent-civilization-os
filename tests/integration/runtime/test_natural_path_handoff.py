@@ -363,3 +363,41 @@ def test_a_recorded_at_other_than_the_observation_is_refused(world: dict[str, An
     req["recorded_at"] = "2026-08-31T00:00:00Z"
     with pytest.raises(EvidenceError, match="recorded at the Kernel's own observation"):
         _derive(world, req)
+
+
+def test_no_public_entry_accepts_a_caller_chosen_trust_root(world: dict[str, Any]) -> None:
+    """Structural review of 382908b: a complete, self-consistent grounding under a key the caller
+    chose, with an anchor naming it, offered to the public derivation entry and to the generic
+    handoff -- neither has a parameter to take the anchor, and a grounding inside the request is
+    refused. The Store-and-Boot route still derives E4."""
+    from manosube_agent_civilization.runtime import route_runtime_observation_to_evidence
+
+    launch, execution = _records(world)
+    forged_key = Ed25519PrivateKey.from_private_bytes(bytes([99]) * 32)
+    npd = dict(world["npd"])
+    npd["signature"] = {
+        "algorithm": "ed25519",
+        "key_id": npd["signature"]["key_id"],
+        "value": forged_key.sign(N.natural_path_declaration_signing_payload(npd)).hex(),
+    }
+    anchor = {
+        "human_authority_signing_key": _pub(forged_key, npd["signature"]["key_id"]),
+        "current_ids": {"natural_path_declaration_id": npd["natural_path_declaration_id"]},
+    }
+    grounding = {
+        "natural_path_declaration": npd,
+        "launch_envelope": launch,
+        "execution_envelope": execution,
+    }
+    req = _request(world, launch, execution)
+    req.pop("natural_path_ref")
+    with pytest.raises(TypeError):
+        derive_evidence(req, natural_path_anchor=anchor)  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        route_runtime_observation_to_evidence(  # type: ignore[call-arg]
+            world["store"], None, world["project_id"], req, natural_path=(grounding, anchor)
+        )
+    req["natural_path_grounding"] = grounding
+    with pytest.raises(EvidenceError, match="only through the Runtime natural-path handoff"):
+        derive_evidence(req)
+    assert _derive(world, _request(world, launch, execution))["evidence_level"] == "E4"

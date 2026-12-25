@@ -20,8 +20,9 @@ REPRODUCE   each was in force at that observed_at (in_force_at -- Human-signed i
             chain's order); currency is not asked, so a later rotation never changes a reproduction
 ```
 
-then hands both to :func:`~.evidence_handoff.route_runtime_observation_to_evidence`, which remains
-the one caller of ``derive_evidence`` in this package. Anything that cannot be established is a
+then makes the same Store-resolved preparation the generic handoff makes and calls the Evidence
+owner's natural-path route -- its only caller. This function's public signature takes ids only:
+the Human key and the established generations are never accepted from its caller. Anything that cannot be established is a
 :class:`~.errors.RuntimeRequirementError` -- held, with the reason, never a weaker level.
 """
 
@@ -30,6 +31,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from manosube_agent_civilization.evidence.engine import _derive_natural_path_evidence
+
 from .deployment_declaration import verify_runtime_deployment_declaration_signature
 from .deployment_registry import (
     DEPLOYMENT_DECLARATION_RECORD_KIND,
@@ -37,7 +40,7 @@ from .deployment_registry import (
 )
 from .engine import require_valid_deployment_declaration
 from .errors import RuntimeRequirementError
-from .evidence_handoff import route_runtime_observation_to_evidence
+from .evidence_handoff import _confirm_derived, _prepared_verification_request
 from .identity import (
     runtime_deployment_declaration_id,
     runtime_deployment_declaration_semantic_fingerprint,
@@ -243,9 +246,13 @@ def route_natural_path_to_evidence(
         "execution_envelope": execution,
     }
     anchor = {"human_authority_signing_key": human_key, "current_ids": in_force_ids, "mode": mode}
-    return route_runtime_observation_to_evidence(
-        store, receipt, project_id, request, natural_path=(grounding, anchor)
-    )
+    # the same Store-resolved preparation the generic handoff makes, then the Evidence owner's
+    # natural-path route -- its one caller, with a grounding and an anchor this function itself
+    # established from the Store and a fresh Boot (never taken from its own caller)
+    prepared, provenance = _prepared_verification_request(store, receipt, project_id, request)
+    evidence = _derive_natural_path_evidence(prepared, grounding, anchor)
+    _confirm_derived(evidence, provenance, project_id)
+    return evidence
 
 
 __all__ = ["MODES", "NATURAL_PATH_REF_KEY", "NEW", "REPRODUCE", "route_natural_path_to_evidence"]

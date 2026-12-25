@@ -157,6 +157,7 @@ from __future__ import annotations
 import ast
 import inspect
 import pathlib
+from pathlib import Path
 import re
 from types import ModuleType
 
@@ -730,6 +731,9 @@ def test_evidence_is_imported_only_by_evidence_handoff_and_bootstrap() -> None:
             assert evidence_imports == {"manosube_agent_civilization.evidence"}
         elif module is bootstrap_module:
             assert evidence_imports == {"manosube_agent_civilization.evidence.identity"}
+        elif module is natural_path_handoff_module:
+            # Issue #128 stage 2b: the Evidence owner's natural-path route -- its one caller.
+            assert evidence_imports == {"manosube_agent_civilization.evidence.engine"}
         elif module is natural_path_declaration_module:
             # Issue #128 stage 2a: the declaration's semantic fields and signing payload are defined
             # once, in the pure Evidence module that re-verifies the Human signature at derivation
@@ -1482,11 +1486,36 @@ def test_shipped_kernel_package_imports_no_tests_module_anywhere() -> None:
         )
 
 
-def test_the_natural_path_handoff_reaches_evidence_only_through_evidence_handoff() -> None:
-    """Issue #128 stage 2b: the handoff never calls derive_evidence itself -- the one call stays in
-    evidence_handoff, which passes the natural-path anchor through."""
+def test_the_natural_path_route_has_exactly_one_caller_and_no_public_trust_input() -> None:
+    """Issue #128 stage 2b (structural review of 382908b): the Human key and the established
+    generations are never a public input. ``derive_evidence`` takes no anchor; the generic handoff
+    takes no grounding; the natural-path handoff takes ids only and is the one caller of the Evidence
+    owner's natural-path route anywhere in the package."""
 
-    assert _call_site_count(natural_path_handoff_module, "derive_evidence") == 0
-    assert (
-        _call_site_count(natural_path_handoff_module, "route_runtime_observation_to_evidence") == 1
+    import inspect
+
+    from manosube_agent_civilization.evidence import derive_evidence
+    from manosube_agent_civilization.runtime.evidence_handoff import (
+        route_runtime_observation_to_evidence,
     )
+
+    assert list(inspect.signature(derive_evidence).parameters) == ["request"]
+    assert list(inspect.signature(route_runtime_observation_to_evidence).parameters) == [
+        "store",
+        "receipt",
+        "project_id",
+        "evidence_request",
+    ]
+    assert list(
+        inspect.signature(natural_path_handoff_module.route_natural_path_to_evidence).parameters
+    ) == ["store", "project_id", "evidence_request", "mode"]
+    assert _call_site_count(natural_path_handoff_module, "derive_evidence") == 0
+    assert _call_site_count(natural_path_handoff_module, "_derive_natural_path_evidence") == 1
+    package = Path(natural_path_handoff_module.__file__).resolve().parents[1]
+    callers = [
+        p
+        for p in package.rglob("*.py")
+        if "_derive_natural_path_evidence(" in p.read_text(encoding="utf-8")
+        and p.name not in ("engine.py",)
+    ]
+    assert [p.name for p in callers] == ["natural_path_handoff.py"]
