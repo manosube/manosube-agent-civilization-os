@@ -1,0 +1,22 @@
+{
+  "name": "manosube",
+  "displayName": "MANOSUBE Agent Civilization OS",
+  "version": "0.3.1",
+  "description": "AIエージェント自然循環統治カーネル — an AI agent natural-cycle governance kernel. Its manually invoked skill reads back verified Project State through an operator-approved MANOSUBE CLI.",
+  "icon": "./.claude-plugin/icon.png",
+  "author": {
+    "name": "SHUKOU",
+    "url": "https://github.com/manosube"
+  },
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/manosube/manosube-agent-civilization-os",
+  "repository": "https://github.com/manosube/manosube-agent-civilization-os",
+  "supportUrl": "https://github.com/manosube/manosube-agent-civilization-os/issues/126",
+  "keywords": [
+    "agent",
+    "authority",
+    "canonical-state",
+    "evidence",
+    "state-machine"
+  ]
+}
