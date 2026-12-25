@@ -255,7 +255,9 @@ def test_an_unverified_artifact_reference_no_longer_lifts_the_level() -> None:
     )
 
 
-@pytest.mark.parametrize("level", ["E2", "E3", "E4", "E5", "E6"])
+# E4 left this list with Issue #128 stage 2b (ADR-0033): derivable only through the Runtime
+# natural-path handoff, never through the generic request entry.
+@pytest.mark.parametrize("level", ["E2", "E3", "E5", "E6"])
 def test_every_underivable_level_says_what_would_have_to_exist(level: str) -> None:
     """A refusal that only refuses tells a reader nothing about how to resolve it.
 

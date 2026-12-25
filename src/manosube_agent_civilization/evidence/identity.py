@@ -50,8 +50,18 @@ EVIDENCE_SEMANTIC_FIELDS: tuple[str, ...] = (
 )
 
 
+#: Issue #128 stage 2b: carried only by natural-path (E4) Evidence. Covered by the identity and the
+#: semantic fingerprint when present, and absent from the projection otherwise -- so every Evidence
+#: record minted before it keeps its own content address unchanged.
+OPTIONAL_EVIDENCE_SEMANTIC_FIELDS: tuple[str, ...] = ("natural_path_provenance",)
+
+
 def _semantic_projection(evidence: dict[str, Any]) -> dict[str, Any]:
-    return {field: evidence[field] for field in EVIDENCE_SEMANTIC_FIELDS}
+    projection = {field: evidence[field] for field in EVIDENCE_SEMANTIC_FIELDS}
+    for field in OPTIONAL_EVIDENCE_SEMANTIC_FIELDS:
+        if evidence.get(field) is not None:
+            projection[field] = evidence[field]
+    return projection
 
 
 def evidence_semantic_fingerprint(evidence: dict[str, Any]) -> str:

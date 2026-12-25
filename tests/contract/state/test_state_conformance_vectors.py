@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from copy import deepcopy
 
+from tests.state_helpers import SCHEMA_ROOT, initial_state
+
 from manosube_agent_civilization.state.canonicalize import canonical_semantic_state_bytes
 from manosube_agent_civilization.state.fingerprint import fingerprint_project_state
-from tests.state_helpers import SCHEMA_ROOT, initial_state
 
 
 def test_key_set_unicode_and_metadata_variations_converge() -> None:
