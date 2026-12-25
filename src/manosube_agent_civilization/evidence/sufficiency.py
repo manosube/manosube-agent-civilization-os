@@ -48,7 +48,7 @@ from manosube_agent_civilization.difference.validation import (
 from manosube_agent_civilization.observation.boundary import instant
 from manosube_agent_civilization.state.canonicalize import canonical_json_bytes
 
-from .engine import EVIDENCE_REFERENCE_KIND, derive_evidence
+from .engine import EVIDENCE_REFERENCE_KIND, _reproduce_evidence
 from .errors import EvidenceError, EvidenceValidationError
 from .levels import (
     COMPLETION_SEMANTICS_BLOB_SHA,
@@ -314,15 +314,25 @@ def evaluate_sufficiency(request: dict[str, Any]) -> dict[str, Any]:
     evaluated -- is returned beside it rather than folded into it.
     """
 
+    return _evaluate_sufficiency(request, natural_path_reproductions=None)
+
+
+def _evaluate_sufficiency(
+    request: dict[str, Any], *, natural_path_reproductions: Any
+) -> dict[str, Any]:
+    """:func:`evaluate_sufficiency`, with the natural-path reproductions only the canonical Reflow
+    holds (Issue #128 stage 2c). The public entry passes none, so a natural-path request is held
+    there, never judged."""
+
     try:
-        return _evaluate(request)
+        return _evaluate(request, natural_path_reproductions)
     except EvidenceError:
         raise
     except (DifferenceError, ValueError) as error:
         raise EvidenceError(str(error)) from error
 
 
-def _evaluate(request: dict[str, Any]) -> dict[str, Any]:
+def _evaluate(request: dict[str, Any], natural_path_reproductions: Any) -> dict[str, Any]:
     shaped = _require_request_shape(deepcopy(request))
     difference_ref = _require_difference_ref(shaped["difference_ref"])
     policy = _require_policy(shaped["closure_policy"], difference_ref)
@@ -338,7 +348,10 @@ def _evaluate(request: dict[str, Any]) -> dict[str, Any]:
     requests = shaped["evidence_requests"]
     if not isinstance(requests, list):
         raise EvidenceError("evidence_requests must be a list")
-    records = [derive_evidence(require_object(item, "evidence request")) for item in requests]
+    records = [
+        _reproduce_evidence(require_object(item, "evidence request"), natural_path_reproductions)
+        for item in requests
+    ]
 
     # --- exact binding -------------------------------------------------------- #
     #

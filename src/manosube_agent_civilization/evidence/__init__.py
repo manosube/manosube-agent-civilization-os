@@ -25,6 +25,7 @@ from .engine import (
 from .errors import (
     EvidenceError,
     EvidenceValidationError,
+    NaturalPathReproductionHeld,
     UngroundedChangeResultEvidenceError,
     UnsupportedEvidenceLevelError,
 )
@@ -42,6 +43,7 @@ __all__ = [
     "UNDERIVABLE_LEVELS",
     "EvidenceError",
     "EvidenceValidationError",
+    "NaturalPathReproductionHeld",
     "UngroundedChangeResultEvidenceError",
     "UnsupportedEvidenceLevelError",
     "derive_evidence",

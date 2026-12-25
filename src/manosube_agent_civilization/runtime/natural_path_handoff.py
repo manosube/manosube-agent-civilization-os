@@ -31,7 +31,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from manosube_agent_civilization.evidence.engine import _derive_natural_path_evidence
+from manosube_agent_civilization.evidence.engine import (
+    NATURAL_PATH_REF_KEY,
+    _derive_natural_path_evidence,
+)
 
 from .deployment_declaration import verify_runtime_deployment_declaration_signature
 from .deployment_registry import (
@@ -62,7 +65,6 @@ from .types import RUNTIME_OUTCOME_TO_RECEIPT_STATUS, RuntimeObservationReceipt
 NEW = "NEW"
 REPRODUCE = "REPRODUCE"
 MODES = (NEW, REPRODUCE)
-NATURAL_PATH_REF_KEY = "natural_path_ref"
 _ENVELOPE_RECORD_KIND = "runtime_observation_envelope"
 
 

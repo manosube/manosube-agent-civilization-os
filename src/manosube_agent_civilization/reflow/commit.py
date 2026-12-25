@@ -16,6 +16,7 @@ the Store does not already validate, and it persists nothing outside the Store's
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from copy import deepcopy
 from typing import Any
 
@@ -130,6 +131,149 @@ def commit_reflow(
     supplies any bindings to begin with.
     """
 
+    _refuse_natural_path_evidence(store, project_id, records, evidence_refs)
+    return _commit_transition(
+        store,
+        project_id=project_id,
+        before_project_state=before_project_state,
+        next_semantic_state=next_semantic_state,
+        transaction_id=transaction_id,
+        evidence_refs=evidence_refs,
+        reflow_instant=reflow_instant,
+        records=records,
+        evaluation_expires_at=evaluation_expires_at,
+        mandatory_invariant_bindings=mandatory_invariant_bindings,
+        fault=fault,
+    )
+
+
+#: The Store kind every Evidence record is persisted and referenced under.
+_EVIDENCE_RECORD_KIND = "observation_evidence"
+
+
+def _is_natural_path_evidence(body: Any) -> bool:
+    return isinstance(body, Mapping) and (
+        body.get("evidence_level") == "E4" or "natural_path_provenance" in body
+    )
+
+
+def _evidence_reference_ids(value: Any, found: set[str]) -> None:
+    if isinstance(value, Mapping):
+        if value.get("kind") == _EVIDENCE_RECORD_KIND and isinstance(value.get("id"), str):
+            found.add(value["id"])
+        for item in value.values():
+            _evidence_reference_ids(item, found)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            _evidence_reference_ids(item, found)
+
+
+def _natural_path_evidence_named(
+    store: Any,
+    project_id: str,
+    records: list[tuple[str, str, dict[str, Any]]] | None,
+    evidence_refs: list[Any],
+) -> dict[str, Any]:
+    """Every natural-path (E4) Evidence this transition would persist or reference -- in its own
+    records, or already in the Store under a reference one of them (or *evidence_refs*) names."""
+
+    batch = {
+        record_id: body
+        for kind, record_id, body in records or []
+        if kind == _EVIDENCE_RECORD_KIND
+    }
+    found = {record_id: body for record_id, body in batch.items() if _is_natural_path_evidence(body)}
+    named: set[str] = set()
+    _evidence_reference_ids([body for _, _, body in records or []], named)
+    _evidence_reference_ids(list(evidence_refs or []), named)
+    for record_id in sorted(named - set(batch)):
+        try:
+            body = store.resolve_record(project_id, _EVIDENCE_RECORD_KIND, record_id)
+        except (KeyError, OSError, TypeError, ValueError):
+            body = None
+        if _is_natural_path_evidence(body):
+            found[record_id] = body
+    return found
+
+
+def _refuse_natural_path_evidence(
+    store: Any,
+    project_id: str,
+    records: list[tuple[str, str, dict[str, Any]]] | None,
+    evidence_refs: list[Any],
+) -> None:
+    """Issue #128 stage 2c: a transition that persists or rests on natural-path (E4) Evidence is
+    committed only by the canonical Reflow, which re-derived that Evidence through the Runtime
+    handoff itself. This public committer refuses it -- a Closure Evaluation obtained from the
+    public evaluation, or assembled by a caller, never becomes a canonical closure here."""
+
+    named = _natural_path_evidence_named(store, project_id, records, evidence_refs)
+    if named:
+        raise ReflowValidationError(
+            "natural-path (E4) Evidence is committed only by the canonical Reflow, which "
+            f"re-derives it through the Runtime handoff -- refused here: {sorted(named)}"
+        )
+
+
+def _commit_reproduced_reflow(
+    store: Any,
+    *,
+    natural_path_reproductions: Any,
+    project_id: str,
+    before_project_state: dict[str, Any],
+    next_semantic_state: dict[str, Any],
+    transaction_id: str,
+    evidence_refs: list[Any],
+    reflow_instant: str,
+    records: list[tuple[str, str, dict[str, Any]]] | None = None,
+    evaluation_expires_at: str | None = None,
+    mandatory_invariant_bindings: list[dict[str, Any]] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The canonical Reflow's commit of a transition that rests on natural-path (E4) Evidence
+    (Issue #128 stage 2c). Its one caller is ``reflow.route.reflow`` (a static contract test holds
+    it), and every E4 record the transition persists or names must be exactly one that Reflow
+    itself re-derived through the Runtime handoff in this cycle -- same Evidence ID, same body."""
+
+    reproduced = {
+        record["evidence_id"]: record for record in natural_path_reproductions.records()
+    }
+    for record_id, body in _natural_path_evidence_named(
+        store, project_id, records, evidence_refs
+    ).items():
+        if reproduced.get(record_id) != body:
+            raise ReflowValidationError(
+                "natural-path (E4) Evidence this transition names was not re-derived through the "
+                f"Runtime handoff in this cycle: {record_id}"
+            )
+    return _commit_transition(
+        store,
+        project_id=project_id,
+        before_project_state=before_project_state,
+        next_semantic_state=next_semantic_state,
+        transaction_id=transaction_id,
+        evidence_refs=evidence_refs,
+        reflow_instant=reflow_instant,
+        records=records,
+        evaluation_expires_at=evaluation_expires_at,
+        mandatory_invariant_bindings=mandatory_invariant_bindings,
+        fault=None,
+    )
+
+
+def _commit_transition(
+    store: Any,
+    *,
+    project_id: str,
+    before_project_state: dict[str, Any],
+    next_semantic_state: dict[str, Any],
+    transaction_id: str,
+    evidence_refs: list[Any],
+    reflow_instant: str,
+    records: list[tuple[str, str, dict[str, Any]]] | None,
+    evaluation_expires_at: str | None,
+    mandatory_invariant_bindings: list[dict[str, Any]] | None,
+    fault: Any | None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     if before_project_state["project_id"] != project_id:
         raise ReflowValidationError("before_project_state belongs to a different project")
     if evaluation_expires_at is not None and instant(reflow_instant) > instant(evaluation_expires_at):

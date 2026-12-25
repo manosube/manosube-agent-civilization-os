@@ -822,14 +822,43 @@ def mandatory_x003_claim_binding_and_event(
     return binding, event
 
 
+def closure_change_free_evidence_request(**overrides: Any) -> dict[str, Any]:
+    """The Change-Free Verification Evidence request :func:`candidate_closure_request` closes on.
+    *overrides* pass through to ``change_free_verification_evidence_request`` (Issue #128 stage 2c
+    passes ``provenance=None``: the Runtime handoff constructs the provenance itself)."""
+
+    change_free_before_observation, change_free_difference_request = (
+        _real_admissible_before_observation()
+    )
+    return change_free_verification_evidence_request(
+        observation=change_free_before_observation,
+        difference=deepcopy(change_free_difference_request),
+        verification_observation=after_observation_request(
+            snapshot_refs=[REAL_SNAPSHOT_REF],
+            # P8-R4 completion repair: this verification Observation is admitted directly
+            # (via change_free_verification_evidence_requests), so the widely-shared,
+            # permanently-opaque ``EVID-0001`` default would otherwise become an unresolved
+            # reference this same Observation's own admission declares.
+            observation_evidence_refs=[],
+        ),
+        **overrides,
+    )
+
+
 def candidate_closure_request(
     difference: dict[str, Any],
     policy: dict[str, Any],
     *,
     current_state: dict[str, Any] | None = None,
     material_contradictions: list[dict[str, Any]] | None = None,
+    change_free_evidence: tuple[dict[str, Any], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """A fully wired ``CANDIDATE_CLOSURE``-eligible request: every gate should PASS.
+
+    *change_free_evidence* is an optional ``(request, record)`` pair standing in for the default
+    Change-Free Verification Evidence -- Issue #128 stage 2c passes a natural-path request and the
+    E4 record the Runtime handoff derived from it, so every binding below is built against that
+    record exactly as ``reflow()`` will re-derive it.
 
     *current_state* defaults to a fixture-computed value, for tests that call
     ``evaluate_closure`` directly. A caller driving this through
@@ -884,22 +913,10 @@ def candidate_closure_request(
     # Observation into the Store (as the change-free Evidence's own named verification
     # Observation), and the unconditional Reference Closure invariant (P8-R4-F1) now
     # requires its declared ``source_snapshot_refs`` to actually resolve before commit.
-    change_free_before_observation, change_free_difference_request = (
-        _real_admissible_before_observation()
-    )
-    change_free_evidence_request = change_free_verification_evidence_request(
-        observation=change_free_before_observation,
-        difference=deepcopy(change_free_difference_request),
-        verification_observation=after_observation_request(
-            snapshot_refs=[REAL_SNAPSHOT_REF],
-            # P8-R4 completion repair: this verification Observation is admitted directly
-            # (via change_free_verification_evidence_requests), so the widely-shared,
-            # permanently-opaque ``EVID-0001`` default would otherwise become an unresolved
-            # reference this same Observation's own admission declares.
-            observation_evidence_refs=[],
-        ),
-    )
+    change_free_evidence_request = closure_change_free_evidence_request()
     change_free_evidence_record = derive_evidence(change_free_evidence_request)
+    if change_free_evidence is not None:
+        change_free_evidence_request, change_free_evidence_record = deepcopy(change_free_evidence)
     # R8-F1: the real Sufficiency result this request's own `evidence_sufficiency_request`
     # will independently re-derive at evaluation time -- `evaluate_sufficiency` is a pure
     # function of its request, so computing it here reproduces exactly what

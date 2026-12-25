@@ -188,8 +188,12 @@ FIELD_EXPECTED_TARGET_KINDS: dict[tuple[str, str], frozenset[str]] = {
     # chosen input references (unlike target_refs, IndependentVerifier.__call__'s own contract
     # names no closed vocabulary for it), and inventing one here would be exactly the guessed
     # formula this module's own docstring already refuses to write.
+    # Issue #128 stage 2c: ``project_binding`` is the second producer's closed contract for the
+    # same field -- the Runtime handoff (``runtime/evidence_handoff._construct_provenance``, Issue
+    # #64) names the observed target's own Project Binding as its one target, and natural-path
+    # (E4) Evidence is that handoff's Evidence, so Reflow must be able to persist it.
     ("observation_evidence", "verification_result_provenance.target_refs.members[]"): frozenset(
-        {"difference", "change", "observation_evidence"}
+        {"difference", "change", "observation_evidence", "project_binding"}
     ),
     # -- closure_evaluation (01_SCHEMA/difference/closure_evaluation.schema.json) ----------
     ("closure_evaluation", "kernel_source_witness_ref"): frozenset({"kernel_source_witness"}),

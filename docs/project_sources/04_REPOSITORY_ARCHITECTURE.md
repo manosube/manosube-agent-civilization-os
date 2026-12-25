@@ -311,7 +311,7 @@ src/manosube_agent_civilization/
 | `difference` | Difference identity、derivation、lifecycle、completion and closure policy evaluation |
 | `authority` | Rules、approval、prohibition、scope and deterministic decision |
 | `change` | Authorized Change identity and construction |
-| `evidence` | Evidence identity、construction、levels and sufficiency。`natural_path`はIssue #128の自然経路述語（第1段階、levelは導出しない） |
+| `evidence` | Evidence identity、construction、levels and sufficiency。`natural_path`はIssue #128の自然経路述語。E4はRuntime handoffからの非公開経路でだけ導出し、Reflowでの作り直しは`_NaturalPathReproductions`で要求に結び付ける |
 | `reflow` | Closure route、atomic transition composition、reopen and lineage |
 | `store` | Sole persistent file-store interface and atomic write ownership |
 | `binding` | Project admission、boundary、identity and canonical binding route |
@@ -503,7 +503,8 @@ The following responsibilities remain replaceable organs:
 | Local repository observer | Observe bounded repository facts | Authority or completion |
 | GitHub adapter | Project canonical records to Issues/PRs/checks and observe GitHub | Canonical identity or State |
 | Runtime adapter | Observe bounded deployed/runtime reality | Repository-derived runtime truth |
-| Natural path handoff（Issue #128 stage 2b） | `runtime/natural_path_handoff.py`がStoreとBootから、判定時点（NEW：現行かつ観測時点で有効、REPRODUCE：観測時点で有効）を確定し、`evidence_handoff`経由で`derive_evidence(..., natural_path_anchor=...)`へ渡す。E4を決めるのはEvidenceだけである | 汎用入口からのE4、呼び出し側が選んだ鍵 |
+| Natural path handoff（Issue #128 stage 2b） | `runtime/natural_path_handoff.py`がStoreとBootから、判定時点（NEW：現行かつ観測時点で有効、REPRODUCE：観測時点で有効）を確定し、`evidence_handoff`と同じ準備をしたうえで、Evidenceの非公開経路`_derive_natural_path_evidence`へ渡す。E4を決めるのはEvidenceだけである | 汎用入口からのE4、呼び出し側が選んだ鍵 |
+| Natural path reproduction in Reflow（Issue #128 stage 2c） | `reflow.route.reflow`だけが、自然経路の要求をhandoffのREPRODUCEで作り直し、要求に結び付けた`_NaturalPathReproductions`を内部の評価経路と`_commit_reproduced_reflow`へ渡す。公開の評価・解決・コミットは保留または拒否する | 公開の要求の欄や引数から渡されるE4、公開の`commit_reflow`によるE4の確定 |
 | Natural path declaration（Issue #128 stage 2a） | Humanが署名した、起動主体と実行主体の組（各配備宣言の正確な世代、署名鍵、鍵の運用前提、鮮度）を、`runtime/natural_path_declaration.py`の単調な連鎖で登録する。時刻tに有効だった世代は、Humanの署名が覆う時刻と連鎖の順序だけで決める | Store の`committed_at`からの推定、呼び出し側が渡す鍵 |
 | Model adapter | Invoke a selected model within explicit input/authority | State、Authority、Evidence sufficiency |
 | CLI | Present and invoke existing routes | Kernel semantics |

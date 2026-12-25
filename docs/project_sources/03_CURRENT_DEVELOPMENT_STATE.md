@@ -9821,7 +9821,7 @@ Issue #128（proposed, stage 2a）：第2段階の案A（Runtimeが信頼鍵とS
 この段では、`DERIVABLE_LEVELS`と`derive_evidence`はまだ変えない。2bでRuntimeのhandoff（新規と再現）とE4専用の入口を、2cでReflowの3つの経路との結合を加える。
 
 Issue #128（proposed, stage 2b）：E4の導出経路を追加した。
-- `derive_evidence`は、`natural_path_anchor`を受け取ったときだけE4を導出する。汎用の要求に`natural_path_grounding`が含まれていれば拒否する。
+- `derive_evidence`はシグネチャを変えず、`natural_path_grounding`を含む要求を拒否する。E4を導出するのは非公開の`_derive_natural_path_evidence`だけで、その呼び出し元はRuntimeのhandoffだけである。
 - `runtime/natural_path_handoff.py`はStoreから記録を解決し、次のどちらかのモードで判定時点を確定する。
   - NEW：判定時点で現行世代であり、かつ`observed_at`の時点で有効だったこと
   - REPRODUCE：`observed_at`の時点で有効だったこと
@@ -9829,4 +9829,13 @@ Issue #128（proposed, stage 2b）：E4の導出経路を追加した。
 - E4のEvidenceの時刻は、実行記録の観測時刻に固定する。
 - `DERIVABLE_LEVELS`は`{E0, E1, E4}`になった。
 - Reflowの3つの経路との結合は2cで行う。
+
+Issue #128（proposed, stage 2c）：ReflowがE4を作り直す経路を、Runtimeの自然経路handoff（REPRODUCE）に統一した（#128の構造参謀判断とHuman確認）。
+- `natural_path_ref`を持つ要求は、汎用の`derive_evidence`、公開の`evaluate_closure`・`evaluate_sufficiency`・`resolve_terminal_reason_evidence`では保留になる（`NaturalPathReproductionHeld`）。
+- `reflow()`は、要求に含まれる自然経路の要求をすべてhandoffのREPRODUCEで作り直し、`_NaturalPathReproductions`に入れる。各記録は、元の要求（内容アドレス、E4、Change-Freeの位置、時刻、実行記録、Difference）に結び付けて確かめる。合わなければ保留にする。
+- 作り直した記録は、内部の評価経路（`_evaluate_closure`・`_evaluate_sufficiency`・`_resolve_terminal_reason_evidence`）にだけ渡す。公開の要求の欄にも、公開関数の引数にも載せない。
+- コミット直前の確認でもhandoffで作り直し、同じ記録であることを要求する。閉鎖評価・終端理由・永続化のすべてで、Evidence IDと時刻は最初の導出と同じになる。
+- 公開の`commit_reflow`は、E4を永続化する遷移も、E4を参照する遷移も拒否する。E4を含む遷移は`_commit_reproduced_reflow`だけがコミットし、その周期に作り直した記録だけを認める。呼び出し元は静的試験で固定した。
+- 実行結果が`SUCCEEDED`でない自然経路のE4は、終端理由にはなれるが、閉鎖の根拠にはならない（G8が`NATURAL_RUN_DID_NOT_SUCCEED`で失敗する）。
+- Reference Closureの登録表で、`verification_result_provenance.target_refs`に`project_binding`を認めた。これはRuntime handoff自身の閉じた対象（Issue #64）で、これがないとRuntime経由のEvidenceをReflowが永続化できない。
 
