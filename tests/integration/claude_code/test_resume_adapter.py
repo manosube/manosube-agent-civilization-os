@@ -688,3 +688,96 @@ def test_a_boot_document_without_an_objective_revision_reports_it_unobserved(
     objective = json.loads(completed.stdout)["objective"]
     # The stub's document carries no objective_revision. Nothing is invented for it.
     assert set(objective.values()) == {"UNOBSERVED"}
+
+
+# --------------------------------------------------------------------------------------
+# Acceptance guide item 4: the published version is stated once, in agreeing places
+# --------------------------------------------------------------------------------------
+
+PLUGIN_MANIFEST = (
+    REPOSITORY_ROOT / "integrations" / "claude-code" / ".claude-plugin" / "plugin.json"
+)
+PLUGIN_README = REPOSITORY_ROOT / "integrations" / "claude-code" / "README.md"
+
+
+def test_the_manifest_readme_and_adapter_state_the_same_version() -> None:
+    """A reader comparing the distribution against the listing must see one version.
+
+    The first revision of this plugin left ``README.md`` saying 0.1.0 after the manifest
+    moved to 0.2.0, which is exactly the kind of drift a reviewer has to catch by eye.
+    """
+    manifest_version = json.loads(PLUGIN_MANIFEST.read_text(encoding="utf-8"))["version"]
+    readme = PLUGIN_README.read_text(encoding="utf-8")
+    adapter = ADAPTER.read_text(encoding="utf-8")
+
+    assert f"Version {manifest_version}." in readme, (
+        f"README.md does not state the manifest's own version {manifest_version}"
+    )
+    assert f'ADAPTER_VERSION = "{manifest_version}"' in adapter, (
+        f"the adapter does not report the manifest's own version {manifest_version}"
+    )
+
+
+def test_the_acceptance_guide_store_path_survives_the_documented_escaping(
+    tmp_path: Path, manosube_bin: Path
+) -> None:
+    """The acceptance guide's own sample Store name, end to end through a shell.
+
+    The guide names the demonstration Store ``manosube demo 'quoted'`` precisely so that
+    F1 is exercised by a Human operator: the name carries a space *and* a single quote,
+    so a naive single-quoted argument truncates it and only the ``'\\''`` rule
+    ``SKILL.md`` documents delivers it whole. Both outcomes are checked here, against a
+    real Store and a real ``boot``.
+    """
+    store_root = tmp_path / "manosube demo 'quoted'"
+    completed = subprocess.run(  # noqa: S603 -- vetted console script, fixed test argv
+        [
+            str(manosube_bin),
+            "init",
+            "--store-root",
+            str(store_root),
+            "--schema-root",
+            str(SCHEMA_ROOT),
+            "--manifest",
+            str(PUBLIC_GENESIS_MANIFEST),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    receipt = json.loads(completed.stdout)
+    common = (
+        f"python3 {shlex.quote(str(ADAPTER))} "
+        f"--manosube-bin {shlex.quote(str(manosube_bin))} "
+        f"--schema-root {shlex.quote(str(SCHEMA_ROOT))} "
+        f"--project-id {shlex.quote(receipt['project_id'])} "
+        f"--project-binding-id {shlex.quote(receipt['project_binding_id'])}"
+    )
+
+    # The documented rule: close the quoted run, add '\'', reopen it.
+    documented = "'" + str(store_root).replace("'", "'\\''") + "'"
+    escaped = subprocess.run(  # noqa: S603 -- the Skill's own documented command shape
+        ["/bin/sh", "-c", f"{common} --store-root {documented}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert escaped.returncode == 0, escaped.stderr
+    projection = json.loads(escaped.stdout)
+    assert projection["observation_points"]["project_id"] == receipt["project_id"]
+    assert projection["objective"]["statement"] != "UNOBSERVED"
+
+    # Naive single quoting drops the inner quotes, and the existing CLI refuses the
+    # resulting path rather than silently reading some other Store.
+    naive = subprocess.run(  # noqa: S603 -- the mistake this rule exists to prevent
+        ["/bin/sh", "-c", f"{common} --store-root '{store_root}'"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert naive.returncode != 0
+    assert naive.stdout == ""
+    refusal = json.loads(naive.stderr)
+    assert refusal["error"] == "CLIInvalidRootError"
+    assert "quoted" in refusal["message"]
+    assert "'quoted'" not in refusal["message"]

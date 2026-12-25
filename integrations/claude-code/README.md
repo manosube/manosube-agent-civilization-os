@@ -65,7 +65,7 @@ by `state_revision` and `semantic_fingerprint`, not by the Store's file count.
 
 ## Status
 
-Version 0.1.0. Linux with Python 3.12 or newer, matching the repository's tested target;
+Version 0.2.0. Linux with Python 3.12 or newer, matching the repository's tested target;
 native Windows execution is unsupported, and WSL is the Windows route. Independent
 reproduction reports are welcome on
 [Issue #100](https://github.com/manosube/manosube-agent-civilization-os/issues/100).
