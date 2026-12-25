@@ -11,8 +11,8 @@
     "docs/project_sources/generated/REPOSITORY_TREE.txt"
   ],
   "human_text_converged": true,
-  "observed_at_utc": "2026-10-21T03:19:53Z",
-  "reflowed_main_sha": "843cbb67db5970721480608793210c23a717f2c7",
+  "observed_at_utc": "2026-12-24T10:51:25Z",
+  "reflowed_main_sha": "360fcd7b4242a733e4a0068e1bc7afc8721f8da6",
   "schema_version": "0.1",
-  "sha256sums_digest": "9623b407c97e7170e32bab1e635b6651434932a456868be24b5c10d76b65550e"
+  "sha256sums_digest": "caaafd2451c41b236c4ad2af9b93dcbaa3762bda1881ecaee42efa3972ca0f3c"
 }

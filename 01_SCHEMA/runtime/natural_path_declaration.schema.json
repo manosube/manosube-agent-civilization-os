@@ -1,0 +1,246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.manosube.org/agent-civilization-os/v0.1/runtime/natural_path_declaration.schema.json",
+  "title": "Canonical Natural Path Declaration (Issue #128, ADR-0033 stage 2)",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "natural_path_declaration_id",
+    "natural_path_declaration_semantic_fingerprint",
+    "project_id",
+    "project_binding_ref",
+    "runtime_id",
+    "launcher",
+    "runner",
+    "launch_path_ids",
+    "key_custody",
+    "freshness",
+    "human_authority_ref",
+    "status",
+    "declared_at",
+    "valid_from",
+    "valid_until",
+    "generation",
+    "predecessor_ref",
+    "signature"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1"
+    },
+    "natural_path_declaration_id": {
+      "type": "string",
+      "pattern": "^NATURAL-PATH-DECLARATION-[0-9A-F]{64}(?![\\s\\S])"
+    },
+    "natural_path_declaration_semantic_fingerprint": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])"
+    },
+    "project_id": {
+      "$ref": "../common/identity.schema.json"
+    },
+    "project_binding_ref": {
+      "allOf": [
+        {
+          "$ref": "../common/reference.schema.json"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "project_binding"
+            }
+          }
+        }
+      ]
+    },
+    "runtime_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "launcher": {
+      "$ref": "#/$defs/party"
+    },
+    "runner": {
+      "$ref": "#/$defs/party"
+    },
+    "launch_path_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      }
+    },
+    "key_custody": {
+      "type": "object",
+      "required": [
+        "launcher",
+        "runner",
+        "signs_only_registered_launches"
+      ],
+      "properties": {
+        "launcher": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "runner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "signs_only_registered_launches": {
+          "const": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "freshness": {
+      "type": "object",
+      "required": [
+        "max_run_age_seconds",
+        "max_fetch_age_seconds"
+      ],
+      "properties": {
+        "max_run_age_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31536000
+        },
+        "max_fetch_age_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31536000
+        }
+      },
+      "additionalProperties": false
+    },
+    "human_authority_ref": {
+      "$ref": "../common/reference.schema.json"
+    },
+    "status": {
+      "enum": [
+        "ACTIVE",
+        "REVOKED"
+      ]
+    },
+    "declared_at": {
+      "$ref": "../common/timestamp.schema.json"
+    },
+    "valid_from": {
+      "$ref": "../common/timestamp.schema.json"
+    },
+    "valid_until": {
+      "$ref": "../common/timestamp.schema.json"
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "predecessor_ref": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "../common/reference.schema.json"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "natural_path_declaration"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "signature": {
+      "$ref": "#/$defs/signature"
+    }
+  },
+  "$defs": {
+    "party": {
+      "type": "object",
+      "required": [
+        "deployment_declaration",
+        "signing_key"
+      ],
+      "properties": {
+        "deployment_declaration": {
+          "type": "object",
+          "required": [
+            "id",
+            "semantic_fingerprint",
+            "generation"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^RUNTIME-DEPLOYMENT-DECLARATION-[0-9A-F]{64}(?![\\s\\S])"
+            },
+            "semantic_fingerprint": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])"
+            },
+            "generation": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "signing_key": {
+          "type": "object",
+          "required": [
+            "algorithm",
+            "key_id",
+            "public_key"
+          ],
+          "properties": {
+            "algorithm": {
+              "const": "ed25519"
+            },
+            "key_id": {
+              "$ref": "../common/identity.schema.json"
+            },
+            "public_key": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "signature": {
+      "type": "object",
+      "required": [
+        "algorithm",
+        "key_id",
+        "value"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "ed25519"
+        },
+        "key_id": {
+          "$ref": "../common/identity.schema.json"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{128}(?![\\s\\S])"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

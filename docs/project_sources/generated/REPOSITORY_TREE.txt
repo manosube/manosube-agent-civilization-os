@@ -138,6 +138,7 @@
 01_SCHEMA/reflow/.gitkeep
 01_SCHEMA/reflow/kernel_source_witness.schema.json
 01_SCHEMA/reflow/material_contradiction.schema.json
+01_SCHEMA/runtime/natural_path_declaration.schema.json
 01_SCHEMA/runtime/runtime_deployment_declaration.schema.json
 01_SCHEMA/runtime/runtime_observation_envelope.schema.json
 01_SCHEMA/runtime/runtime_root_admission.schema.json
@@ -248,6 +249,7 @@ docs/decisions/ADR-0029-EVIDENCE_RECORDS_AND_DOES_NOT_PROVE_MORE_THAN_IT_SAW.md
 docs/decisions/ADR-0030-A_FAILED_OBSERVATION_IS_STILL_AN_OBSERVATION.md
 docs/decisions/ADR-0031-REFLOW_COMMITS_EVERY_RESULT_AND_CLAIMS_NARROWLY.md
 docs/decisions/ADR-0032-BOUNDED_TECHNICAL_REVIEW_IS_NOT_ACCEPTANCE.md
+docs/decisions/ADR-0033-A_NATURAL_PATH_IS_SHOWN_BY_ITS_LAUNCHER_NOT_BY_ITS_RUNNER.md
 docs/project_sources/00_SOURCE_AUTHORITY_INDEX.md
 docs/project_sources/01_PROJECT_CONSTITUTION.md
 docs/project_sources/02_CANONICAL_ROADMAP.md
@@ -450,6 +452,7 @@ src/manosube_agent_civilization/evidence/engine.py
 src/manosube_agent_civilization/evidence/errors.py
 src/manosube_agent_civilization/evidence/identity.py
 src/manosube_agent_civilization/evidence/levels.py
+src/manosube_agent_civilization/evidence/natural_path.py
 src/manosube_agent_civilization/evidence/sufficiency.py
 src/manosube_agent_civilization/independent_verification/__init__.py
 src/manosube_agent_civilization/independent_verification/errors.py
@@ -523,6 +526,7 @@ src/manosube_agent_civilization/runtime/engine.py
 src/manosube_agent_civilization/runtime/errors.py
 src/manosube_agent_civilization/runtime/evidence_handoff.py
 src/manosube_agent_civilization/runtime/identity.py
+src/manosube_agent_civilization/runtime/natural_path_declaration.py
 src/manosube_agent_civilization/runtime/network.py
 src/manosube_agent_civilization/runtime/root_admission.py
 src/manosube_agent_civilization/runtime/route.py
@@ -770,6 +774,7 @@ tests/integration/projection/test_project_to_github.py
 tests/integration/projection/test_project_to_github_atomic_claims.py
 tests/integration/projection/test_receipt_handoff_corroboration.py
 tests/integration/projection/test_v3_real_github_vertical_proof.py
+tests/integration/runtime/test_natural_path_declaration_chain.py
 tests/integration/runtime/test_runtime_adapter_boundary_escape.py
 tests/integration/runtime/test_runtime_authority_freshness.py
 tests/integration/runtime/test_runtime_bootstrap_continuity.py
@@ -869,6 +874,8 @@ tests/unit/difference/test_upstream_integrity.py
 tests/unit/difference/test_upstream_payload.py
 tests/unit/difference/test_validation_totality.py
 tests/unit/evidence/test_guard_injection.py
+tests/unit/evidence/test_natural_path.py
+tests/unit/evidence/test_natural_path_grounding.py
 tests/unit/evidence/test_request_totality.py
 tests/unit/model_runtime/test_model_evidence_attestation_guards.py
 tests/unit/model_runtime/test_model_runtime_identity.py
