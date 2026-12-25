@@ -265,6 +265,7 @@ docs/project_sources/generated/PHASE_EVIDENCE_INDEX.json
 docs/project_sources/generated/REPOSITORY_TREE.txt
 docs/project_sources/generated/SOURCE_REFLOW_RECEIPT.json
 docs/publications/AGENT2027_SUBMISSION_RECORD.md
+docs/research/CURRENT_IMPLEMENTATION_NOTES.md
 docs/research/EXTERNAL_EVALUATION_EN.md
 docs/research/MANOSUBE_governance_continuity_en.md
 docs/research/MANOSUBE_governance_continuity_ja.md
@@ -799,6 +800,7 @@ tests/integration/runtime/test_runtime_root_admission.py
 tests/integration/runtime/test_runtime_transport_independence.py
 tests/integration/runtime/test_runtime_trusted_root.py
 tests/integration/runtime/test_runtime_unattended_ssh.py
+tests/integration/store/test_backend_location.py
 tests/integration/store/test_coordination_ledger.py
 tests/integration/store/test_file_store.py
 tests/integration/store/test_read_current_consistent.py
