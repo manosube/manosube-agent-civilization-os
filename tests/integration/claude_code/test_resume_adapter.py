@@ -38,6 +38,7 @@ interactive Claude Code installation, which stays unobserved until a Human perfo
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -731,6 +732,13 @@ def test_the_listing_fields_are_set_and_agree_across_the_manifests() -> None:
     assert entry["version"] == manifest["version"]
 
 
+#: The icon SHUKOU adopted for the directory listing, pinned by content digest in
+#: ADOPT-126-DIRECTORY-LISTING-0.3.0 (Issue #126 comment 8062095803). The listing icon
+#: is read once, when the plugin is first saved or submitted, so the artifact that goes
+#: in must be the one that was approved -- not merely an icon of the right shape.
+ADOPTED_ICON_SHA256 = "c6da1b4992fea7871d6ebb78243ac8fd042a6d44739ae095935c475529ef71c8"
+
+
 def test_the_plugin_ships_a_listing_icon_within_the_directory_limits() -> None:
     """The icon is read once, when the plugin is first saved or submitted."""
     assert PLUGIN_ICON.is_file(), "the directory listing has no icon to read"
@@ -740,6 +748,15 @@ def test_the_plugin_ships_a_listing_icon_within_the_directory_limits() -> None:
     assert width == height, f"the icon must be square, got {width}x{height}"
     assert 512 <= width <= 2048, f"the icon must be 512-2048 px on each side, got {width}"
     assert PLUGIN_ICON.stat().st_size < 2 * 1024 * 1024, "the icon must be under 2 MB"
+
+
+def test_the_listing_icon_is_the_artifact_shukou_adopted() -> None:
+    """The adoption record pins the icon by digest, so the file is checked against it."""
+    digest = hashlib.sha256(PLUGIN_ICON.read_bytes()).hexdigest()
+    assert digest == ADOPTED_ICON_SHA256, (
+        "the shipped icon is not the adopted artifact "
+        f"(ADOPT-126-DIRECTORY-LISTING-0.3.0 pins {ADOPTED_ICON_SHA256}, found {digest})"
+    )
 
 
 def test_the_readme_carries_what_the_listing_promises() -> None:
